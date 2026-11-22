@@ -5,18 +5,23 @@ import {
   signInWithPopup,
   signOut,
   onAuthStateChanged,
+  deleteUser,
   User,
 } from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
+  collection,
   doc,
   setDoc,
   getDoc,
+  getDocs,
+  deleteDoc,
   onSnapshot,
   Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+export { firebaseConfig };
 import {
   UserAppData,
   Task,
@@ -1192,3 +1197,60 @@ export async function saveUserDataToCloud(userId: string, data: UserAppData): Pr
   const userRef = doc(db, 'users', userId);
   await setDoc(userRef, dataToSave, { merge: true });
 }
+
+const DELETABLE_USER_SUBCOLLECTIONS = ['habits', 'metrics', 'syncState'] as const;
+
+export interface DeleteCloudUserDataDeps {
+  getAuthUser?: () => User | null;
+  getDocs?: typeof getDocs;
+  deleteDoc?: typeof deleteDoc;
+  deleteAuthUser?: (user: User) => Promise<void>;
+  getCollectionRef?: (uid: string, subcollection: string) => any;
+  getUserDocRef?: (uid: string) => any;
+}
+
+/**
+ * Deletes the user's deletable Firestore documents (habits, metrics, syncState subcollections,
+ * then the canonical users/{uid} document) followed by the Firebase Auth user.
+ * Note: users/{uid}/deltas is append-only (allow delete: if false in firestore.rules).
+ */
+export async function deleteCloudUserData(
+  uid: string,
+  deps?: DeleteCloudUserDataDeps
+): Promise<void> {
+  const currentAuthUser = deps?.getAuthUser ? deps.getAuthUser() : auth.currentUser;
+  if (!currentAuthUser || currentAuthUser.uid !== uid) {
+    throw new Error('You must be signed in as this account owner to delete cloud data.');
+  }
+
+  const getDocsFn = deps?.getDocs ?? getDocs;
+  const deleteDocFn = deps?.deleteDoc ?? deleteDoc;
+  const deleteAuthUserFn = deps?.deleteAuthUser ?? deleteUser;
+  const getCollectionRefFn =
+    deps?.getCollectionRef ?? ((userId: string, sub: string) => collection(db, 'users', userId, sub));
+  const getUserDocRefFn = deps?.getUserDocRef ?? ((userId: string) => doc(db, 'users', userId));
+
+  for (const subcollection of DELETABLE_USER_SUBCOLLECTIONS) {
+    const colRef = getCollectionRefFn(uid, subcollection);
+    const snap = await getDocsFn(colRef);
+    for (const docSnap of snap.docs) {
+      await deleteDocFn(docSnap.ref);
+    }
+  }
+
+  await deleteDocFn(getUserDocRefFn(uid));
+
+  try {
+    await deleteAuthUserFn(currentAuthUser);
+  } catch (err: any) {
+    if (err?.code === 'auth/requires-recent-login') {
+      const reauthErr = new Error(
+        'For your security, please sign in again and retry deleting your account.'
+      ) as Error & { code?: string };
+      reauthErr.code = 'auth/requires-recent-login';
+      throw reauthErr;
+    }
+    throw err;
+  }
+}
+

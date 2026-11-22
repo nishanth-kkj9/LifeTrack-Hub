@@ -292,6 +292,17 @@ export function summarizeAppDataCounts(data?: Partial<UserAppData> | null): Back
   };
 }
 
+export function formatBackupCountsSummary(counts: BackupDataCounts): string {
+  return [
+    `${counts.tasks} ${counts.tasks === 1 ? 'task' : 'tasks'}`,
+    `${counts.habits} ${counts.habits === 1 ? 'habit' : 'habits'}`,
+    `${counts.notes} ${counts.notes === 1 ? 'note' : 'notes'}`,
+    `${counts.transactions} ${counts.transactions === 1 ? 'transaction' : 'transactions'}`,
+    `${counts.exams} ${counts.exams === 1 ? 'exam' : 'exams'}`,
+    `${counts.dailyMetrics} ${counts.dailyMetrics === 1 ? 'daily log' : 'daily logs'}`,
+  ].join(', ');
+}
+
 function readFileAsText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     if (typeof FileReader === 'undefined') {
