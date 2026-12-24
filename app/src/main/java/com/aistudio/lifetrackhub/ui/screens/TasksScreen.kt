@@ -1,0 +1,305 @@
+package com.aistudio.lifetrackhub.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.aistudio.lifetrackhub.domain.DateUtils
+import com.aistudio.lifetrackhub.domain.TaskItem
+import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
+import com.aistudio.lifetrackhub.ui.components.QuickAddTaskBar
+import com.aistudio.lifetrackhub.ui.components.SectionCard
+import com.aistudio.lifetrackhub.ui.components.TaskRowCard
+import com.aistudio.lifetrackhub.ui.components.TaskTemplatesDialog
+import com.aistudio.lifetrackhub.ui.theme.Amber100
+import com.aistudio.lifetrackhub.ui.theme.Amber700
+import com.aistudio.lifetrackhub.ui.theme.Emerald100
+import com.aistudio.lifetrackhub.ui.theme.Emerald700
+import com.aistudio.lifetrackhub.ui.theme.Indigo100
+import com.aistudio.lifetrackhub.ui.theme.Indigo700
+import com.aistudio.lifetrackhub.ui.theme.Rose100
+import com.aistudio.lifetrackhub.ui.theme.Rose700
+import com.aistudio.lifetrackhub.domain.TaskTemplate
+
+@Composable
+fun TasksScreen(
+    tasks: List<TaskItem>,
+    use24Hour: Boolean,
+    onAddTask: (TaskItem) -> Unit,
+    onOpenNewTaskDialog: () -> Unit,
+    onToggleTask: (String) -> Unit,
+    onToggleStar: (String) -> Unit,
+    onUpdateTask: (TaskItem) -> Unit,
+    onOpenTask: (TaskItem) -> Unit,
+    onStartFocus: (TaskItem) -> Unit,
+    onApplyTemplate: (TaskTemplate) -> Unit
+) {
+    var viewMode by remember { mutableStateOf("list") } // list, kanban, matrix, schedule
+    var filterMode by remember { mutableStateOf("all") } // all, active, overdue, today, starred, done
+    var showTemplates by remember { mutableStateOf(false) }
+    val today = DateUtils.todayString()
+
+    val activeTasks = remember(tasks) { tasks.filter { it.active } }
+    val filtered = remember(activeTasks, filterMode, today) {
+        when (filterMode) {
+            "active" -> activeTasks.filter { !it.completed }
+            "overdue" -> activeTasks.filter { DateUtils.isTaskOverdue(it) }
+            "today" -> activeTasks.filter { it.dueDate == today }
+            "starred" -> activeTasks.filter { it.starred }
+            "done" -> activeTasks.filter { it.completed }
+            else -> activeTasks
+        }.sortedWith(compareBy<TaskItem>({ it.completed }, { it.dueDate.ifBlank { "9999-99-99" } }))
+    }
+
+    if (showTemplates) {
+        TaskTemplatesDialog(onDismiss = { showTemplates = false }, onApply = onApplyTemplate)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("tasks_screen"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Tasks", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("${activeTasks.count { !it.completed }} remaining · ${activeTasks.count { it.completed }} done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showTemplates = true }) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Templates")
+                    }
+                    Button(onClick = onOpenNewTaskDialog, modifier = Modifier.testTag("add_task_button")) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New")
+                    }
+                }
+            }
+        }
+
+        item { QuickAddTaskBar(onAddParsed = onAddTask) }
+
+        // View switcher
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("list" to "List", "kanban" to "Kanban", "matrix" to "Eisenhower", "schedule" to "Schedule").forEach { (id, label) ->
+                    FilterChip(
+                        selected = viewMode == id,
+                        onClick = { viewMode = id },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("tasks_view_$id")
+                    )
+                }
+            }
+        }
+
+        // Filter row
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("all" to "All", "active" to "Active", "today" to "Today", "overdue" to "Overdue", "starred" to "Starred", "done" to "Done").forEach { (id, label) ->
+                    FilterChip(
+                        selected = filterMode == id,
+                        onClick = { filterMode = id },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                EmptyStatePanel(
+                    icon = Icons.Outlined.CheckCircle,
+                    title = "No tasks match this filter",
+                    description = "Try switching filters or add a new task with natural language above.",
+                    actionLabel = "Add Task",
+                    onAction = onOpenNewTaskDialog
+                )
+            }
+        } else {
+            when (viewMode) {
+                "list" -> {
+                    items(filtered, key = { it.id }) { task ->
+                        TaskRowCard(
+                            task = task,
+                            use24Hour = use24Hour,
+                            onToggleComplete = { onToggleTask(task.id) },
+                            onToggleStar = { onToggleStar(task.id) },
+                            onClick = { onOpenTask(task) },
+                            onFocus = { onStartFocus(task) }
+                        )
+                    }
+                }
+                "kanban" -> {
+                    val columns = listOf(
+                        "todo" to "To Do",
+                        "in_progress" to "In Progress",
+                        "in_review" to "In Review",
+                        "done" to "Done"
+                    )
+                    columns.forEach { (statusId, label) ->
+                        val colTasks = filtered.filter {
+                            if (statusId == "done") it.completed || it.status == "done"
+                            else !it.completed && it.status == statusId
+                        }
+                        item(key = "col-$statusId") {
+                            SectionCard {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("$label (${colTasks.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    if (colTasks.isEmpty()) {
+                                        Text("No items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        colTasks.forEach { t ->
+                                            TaskRowCard(
+                                                task = t,
+                                                use24Hour = use24Hour,
+                                                onToggleComplete = { onToggleTask(t.id) },
+                                                onToggleStar = { onToggleStar(t.id) },
+                                                onClick = { onOpenTask(t) }
+                                            )
+                                            Row(
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                columns.filter { it.first != statusId }.forEach { (targetId, targetLabel) ->
+                                                    FilterChip(
+                                                        selected = false,
+                                                        onClick = {
+                                                            onUpdateTask(t.copy(status = targetId, completed = targetId == "done"))
+                                                        },
+                                                        label = { Text("→ $targetLabel", style = MaterialTheme.typography.labelSmall) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "matrix" -> {
+                    val q1 = filtered.filter { !it.completed && (it.priority == "urgent" || (it.priority == "high" && it.dueDate <= today)) }
+                    val q2 = filtered.filter { !it.completed && it !in q1 && it.priority == "high" }
+                    val q3 = filtered.filter { !it.completed && it !in q1 && it !in q2 && it.dueDate == today }
+                    val q4 = filtered.filter { !it.completed && it !in q1 && it !in q2 && it !in q3 }
+
+                    val quads = listOf(
+                        Triple("Do First (Urgent & Important)", q1, Rose100 to Rose700),
+                        Triple("Schedule (Important)", q2, Indigo100 to Indigo700),
+                        Triple("Delegate / Quick (Urgent)", q3, Amber100 to Amber700),
+                        Triple("Later (Low Priority)", q4, Emerald100 to Emerald700)
+                    )
+                    items(quads, key = { it.first }) { (title, itemsList, colors) ->
+                        SectionCard(containerColor = colors.first.copy(alpha = 0.35f)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(shape = RoundedCornerShape(999.dp), color = colors.first) {
+                                    Text(
+                                        "$title · ${itemsList.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.second,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                if (itemsList.isEmpty()) {
+                                    Text("Clear quadrant", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    itemsList.forEach { t ->
+                                        TaskRowCard(
+                                            task = t,
+                                            use24Hour = use24Hour,
+                                            onToggleComplete = { onToggleTask(t.id) },
+                                            onToggleStar = { onToggleStar(t.id) },
+                                            onClick = { onOpenTask(t) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "schedule" -> {
+                    val grouped = filtered.groupBy { it.dueDate.ifBlank { "Unscheduled" } }.toSortedMap()
+                    grouped.forEach { (date, list) ->
+                        item(key = "day-$date") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = when (date) {
+                                        today -> "Today · ${DateUtils.formatShortDate(date)}"
+                                        DateUtils.offsetDateString(1) -> "Tomorrow · ${DateUtils.formatShortDate(date)}"
+                                        "Unscheduled" -> "Unscheduled"
+                                        else -> DateUtils.formatShortDate(date)
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                list.forEach { t ->
+                                    TaskRowCard(
+                                        task = t,
+                                        use24Hour = use24Hour,
+                                        onToggleComplete = { onToggleTask(t.id) },
+                                        onToggleStar = { onToggleStar(t.id) },
+                                        onClick = { onOpenTask(t) },
+                                        onFocus = { onStartFocus(t) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(72.dp)) }
+    }
+}

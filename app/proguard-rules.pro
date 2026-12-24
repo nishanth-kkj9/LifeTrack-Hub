@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keepclassmembers class com.aistudio.lifetrackhub.domain.** { *; }
+-keepclassmembers class com.google.firebase.firestore.** { *; }

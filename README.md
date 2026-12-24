@@ -1,113 +1,46 @@
-# LifeTrack Hub
+# LifeTrack Hub (Android)
 
-All-in-one student productivity suite: tasks (NLP quick-add, Kanban, Eisenhower matrix, Pomodoro), habits with scoring, finances, exam planning, daily life metrics (mood/energy/sleep), AI-powered insights (Gemini), and a VTU academics hub — syncing across **Web (React)**, **Android**, and **Windows Desktop** (Kotlin Multiplatform) via a local-first architecture with Hybrid Logical Clock (HLC) event-sourced sync over Cloud Firestore.
+Native **Kotlin + Jetpack Compose** Android rewrite of **LifeTrack Hub** — a personal productivity, habit, finance, and VTU academics command center backed by **Firebase Authentication (Google Sign-In)** and **Cloud Firestore**.
 
-> **Project status (honest matrix):**
->
-> | Surface | State |
-> |---|---|
-> | Web app (React + Express + Firestore) | ✅ Works; local-first with cloud sync for signed-in users |
-> | Server AI proxy (Gemini) | ✅ Works with graceful offline fallbacks (`GEMINI_API_KEY` optional) |
-> | KMP shared sync engine (HLC, outbox, LWW) | ✅ Unit-tested on JVM/Desktop targets |
-> | Android app | 🟡 Compiles after CI fix; requires `ANDROID_APPLICATION_ID` (see below) for full Firebase services |
-> | Desktop app | 🟡 Email/password auth via Identity Toolkit REST; runs on JVM |
-> | Cross-platform sync | 🟡 Unified on one Firebase project (Phase 0 fix); E2EE **not** implemented — see `ENCRYPTION_BOUNDARY.md` |
+## Core Features
 
-## Architecture
+- **Today**: Daily greeting hero banner, natural-language quick task add, priority queue (Overdue → Urgent → Due Today → Starred → Remaining), habit check-ins, monthly budget snapshot, upcoming exam countdowns, and daily check-in summary.
+- **Tasks**: List, Kanban, Eisenhower Matrix, and Schedule views; natural-language task parsing (`#category`, `!priority`, dates, times, duration); subtasks; sprint templates; Pomodoro focus timer with work/short break/long break cycles and persistent session history; undo snackbars.
+- **Calendar**: Monthly grid (Monday/Sunday week start preference) with task, exam, and transaction indicators plus selected-day agenda.
+- **Academics & VTU Sync Hub**:
+  - **Exams & Study**: Countdown cards, topic checklists, status cycling, and add/edit/delete.
+  - **Calculator**: 2022 / 2021 / 2018 CBCS schemes, SGPA & CGPA (excluding F-grade courses from CGPA), `(CGPA - 0.75) × 10` percentage, degree class, USN decoder, pre-seeded lookups (`1MS22CS084`, `1RV21EC015`, `1BM23AI045`), pasted result text parser, and CIE → SEE grade targets.
+  - **Attendance**: 85% / 75% thresholds, safe-to-bunk and must-attend class math, quick `+ Attended` / `+ Missed` tracking.
+  - **Check**: Estimated class & university standing and percentile predictor from CGPA.
+  - **Learn**: 2022/2021 CBCS syllabus modules, textbooks, PYQs, and study resource catalog.
+  - **Connect**: Karnataka campus fests, internships, and student communities.
+- **Finances**: Month switcher, income/expense/net summary, budget utilization meter, category breakdown bar chart (`Canvas`), category rollover budgets, recurring transactions, upcoming 30-day bills, ledger search & type/category filters, tap-to-edit transactions, and date-grouped ledger (UPI/Card/Cash/Bank Transfer/etc.).
+- **Habits**: Exponential-decay habit strength scoring (`0–100`), streaks, daily / weekly target / custom-day schedules, 28-day heatmap, edit habit dialog, daily notes, vacation pause periods, and undo snackbar.
+- **Notes**: Search, Pinned/Active/Archived tabs, default and custom categories, markdown-lite rendering (`**bold**`, `*italic*`, bullets), Android share sheet export, and undo snackbar.
+- **Insights**: 7D / 30D / All statistical summaries, Daily Life Check-in dialog (sleep, mood, energy, stress, hydration, focus, steps, screen time, workout, journal), and deterministic Pearson correlations computed only when `n >= 3` paired days exist.
+- **Settings & Auth**: Google Sign-In via Jetpack `CredentialManager`, local-first Room cache + Cloud Firestore sync status & force sync, WorkManager background sync, theme mode (System/Light/Dark), 12h/24h time format, week start preference, JSON backup/restore & CSV exports via Android SAF, sample data loader, reset data, and typed `DELETE` cloud account removal.
 
-```
-┌───────────────────────────────┐   ┌──────────────────────────────┐
-│  Web (React 19 + Vite + TW4)  │   │  KMP (Compose Multiplatform) │
-│  src/  ──►  Express server.ts │   │  androidApp/  desktopApp/    │
-│            └─ /api (Gemini    │   │  shared/ (HLC sync engine,   │
-│               proxy + fallback│   │   SQLite local-first store)  │
-│               heuristics)     │   │                              │
-└──────────────┬────────────────┘   └──────────────┬───────────────┘
-               │ Firebase JS SDK                   │ Firestore SDK / REST
-               ▼                                   ▼
-        ┌─────────────────────────────────────────────────┐
-        │  Cloud Firestore — ONE project (see config map) │
-        │  /users/{uid}            web full-state doc     │
-        │  /users/{uid}/deltas/…   KMP immutable event    │
-        │                          stream (HLC-ordered)   │
-        │  /users/{uid}/syncState/… per-device checkpoints│
-        └─────────────────────────────────────────────────┘
-```
+## AI-Free Architecture
 
-**Single source of truth for Firebase config** (all must point at the SAME project):
+LifeTrack Hub contains **zero AI integrations**: no Gemini, no OpenAI, no Firebase AI Logic, no chatbots, and no AI API keys or backend services. All insights, task parsing, habit scoring, financial summaries, and academic calculators run deterministically on-device using standard Kotlin calculations and database queries.
 
-| File | Used by |
-|---|---|
-| `firebase-applet-config.json` | Web app |
-| `shared/.../sync/FirebaseConfig.kt` | Android + Desktop (KMP) |
-| `.firebaserc` | `firebase deploy` (rules + indexes) |
+## Architecture & Tech Stack
 
-## Getting started (Web)
+- **Language & UI**: Kotlin, Jetpack Compose, Material 3, type-safe Navigation Compose (`@Serializable` routes), adaptive `NavigationBar` (+ More sheet) / `NavigationRail`, `enableEdgeToEdge()`, local Outfit & Plus Jakarta Sans typography.
+- **Local-First Persistence & Sync**: Room SQLite (`lifetrack_hub.db`, KSP) for durable offline caching and Pomodoro session history, Cloud Firestore (`users/{uid}`) with named database ID from `firebase_applet_config.xml`, deterministic per-record `updatedAt` last-write-wins merge, WorkManager (`LifeTrackSyncWorker`) for connected background sync, and DataStore Preferences for client-only settings.
+- **Authentication**: Google Sign-In exclusively via Jetpack `CredentialManager` (`GetSignInWithGoogleOption` & silent `GetGoogleIdOption`).
 
-```bash
-npm ci                 # requires Node >= 20.19 (22 LTS recommended)
-cp .env.example .env   # optionally set GEMINI_API_KEY, GEMINI_MODEL, PORT
-npm run dev            # Express + Vite middleware on http://localhost:3000
-```
+## Project Structure
 
-Without `GEMINI_API_KEY` every AI endpoint degrades to deterministic heuristic fallbacks (and responses are flagged `isFallbackTemplate`).
+- `app/src/main/java/com/aistudio/lifetrackhub/domain/` — Data models and pure Kotlin engines (`VtuEngine`, `VtuSyncCatalog`, `HabitScoringEngine`, `FinanceEngine`, `CorrelationEngine`, `NaturalLanguageTaskParser`, `DateUtils`, `SampleData`).
+- `app/src/main/java/com/aistudio/lifetrackhub/data/` — `LifeTrackRepository`, `LocalPreferencesStore`, `FirestoreErrorHandler`, `local/` (`LifeTrackEntities`, `LifeTrackDao`, `LifeTrackDatabase`, `RoomLocalDataSource`), and `sync/` (`LifeTrackSyncWorker`).
+- `app/src/main/java/com/aistudio/lifetrackhub/viewmodel/` — Auth-scoped `LifeTrackViewModel`.
+- `app/src/main/java/com/aistudio/lifetrackhub/ui/` — Theme, `AuthScreen`, reusable components, screens, and adaptive `AppShell`.
+- `app/src/test/java/com/aistudio/lifetrackhub/` — JVM unit tests (`DomainEnginesTest`) and Robolectric Room persistence tests (`RoomPersistenceRobolectricTest`).
 
-### Scripts
+## Notes & Limitations
 
-| Script | What it does |
-|---|---|
-| `npm run dev` | Dev server (Express + Vite middleware) |
-| `npm run build` | Production web bundle (`dist/`) + server bundle (`dist/server.cjs`) |
-| `npm start` | Run production server (honors `PORT`) |
-| `npm run lint` | TypeScript strict typecheck |
-| `npm test` | All suites: jsdom UI workflows + API router robustness + rules integrity |
-| `npm run test:firebase` | Real Firestore **emulator** rules tests (needs `firebase-tools` + Java) |
+- The Firestore security rules test suite (`firestore.test.js`) was authored for emulator verification, though `@firebase/rules-unit-testing` is not installed in the standalone Android workspace; rules were deployed directly via Firebase setup.
+- Ambient focus audio synthesis / confetti effects and local push-notification scheduling from the web version are not bundled in this Android build (the reminder preference toggle is preserved for future scheduling).
+- Release APK/AAB signing requires your own Play release keystore outside this cloud workspace.
 
-## Getting started (KMP: Android / Desktop)
-
-```bash
-./gradlew :shared:desktopTest        # JVM unit tests (no Android SDK needed at runtime,
-                                     # but AGP configuration requires an SDK present)
-./gradlew :androidApp:assembleDebug  # Android APK
-./gradlew :desktopApp:run            # Compose Desktop app
-```
-
-**One-time Android setup:** register an Android app with package id `com.lifetrack.android`
-in the Firebase Console for the unified project, then set
-`FirebaseConfig.ANDROID_APPLICATION_ID` in
-`shared/src/commonMain/kotlin/com/lifetrack/sync/FirebaseConfig.kt`.
-(The `google-services` Gradle plugin is intentionally **not** applied — Firebase is
-initialized programmatically — so no `google-services.json` is required to build.)
-
-## Deploying Firestore rules & indexes
-
-```bash
-npm i -g firebase-tools
-firebase login
-firebase deploy --only firestore:rules,firestore:indexes
-```
-
-`.firebaserc` must match the project in `firebase-applet-config.json`, otherwise the
-web app runs against unverified rules.
-
-## Testing
-
-- `test/browser_ui_workflows.test.ts` — real React rendering in jsdom (task create/complete, command palette, modals, navigation).
-- `test/api_router_robustness.test.ts` — API input validation, crash resilience, rate limiting, finance heuristics.
-- `test/firestore.rules.emulator.test.ts` — rules file integrity checks (string-level; run `test:firebase` for semantic emulator tests).
-- `shared/src/commonTest` + `desktopTest` — 13 KMP suites: HLC ordering/pagination, outbox/checkpoints, local-first survival, repository logic, JSON round-trips.
-
-## Security model
-
-- Firestore rules: default-deny; owner-scoped; sync deltas are **immutable** (no update/delete) and schema-validated; see `firestore.rules`.
-- Gemini API key lives **server-side only**; client AI features proxy through `/api/*` with per-IP rate limiting.
-- Encryption boundary and E2EE roadmap: `ENCRYPTION_BOUNDARY.md` (E2EE is **not** implemented yet — payloads are plaintext JSON in transit-encrypted TLS storage).
-- Client API keys are public by design but must be domain-restricted in Google Cloud Console.
-
-## Known limitations / roadmap
-
-See `docs/ANALYSIS.md` (deep repo audit) — highlights: unify web sync onto the per-entity delta protocol (currently the web client writes one full-state document), replace the string-matching rules test with `@firebase/rules-unit-testing`, migrate web tests to vitest, split oversized components (`VtuSyncSection.tsx`), VTU "rankings" are simulated heuristics (labeled as such), upgrade KMP toolchain to Kotlin 2.x.
-
-## License
-
-MIT — see [LICENSE](./LICENSE).

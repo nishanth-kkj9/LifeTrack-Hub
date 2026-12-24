@@ -1,14 +1,14 @@
 {
-  "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
-  },
+  "firestore": [
+    {
+      "database": "ai-studio-android-lifetrac-8b69f24a-33e7-48ff-b187-8ded90166aea",
+      "rules": "firestore.rules"
+    }
+  ],
   "emulators": {
-    "auth": {
-      "port": 9099
-    },
     "firestore": {
-      "port": 8080
+      "host": "127.0.0.1",
+      "port": 8085
     },
     "ui": {
       "enabled": false
