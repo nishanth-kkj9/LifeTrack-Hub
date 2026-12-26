@@ -75,12 +75,16 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
+import com.aistudio.lifetrackhub.domain.SampleData
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AuthScreen
 import com.aistudio.lifetrackhub.ui.components.CommandPaletteDialog
 import com.aistudio.lifetrackhub.ui.components.ErrorStateView
+import com.aistudio.lifetrackhub.ui.components.HabitDetailScreen
+import com.aistudio.lifetrackhub.ui.components.HabitFormScreen
 import com.aistudio.lifetrackhub.ui.components.LoadingStateView
+import com.aistudio.lifetrackhub.ui.components.NoteEditorScreen
 import com.aistudio.lifetrackhub.ui.components.PomodoroFocusDialog
 import com.aistudio.lifetrackhub.ui.components.QuickAddSheet
 import com.aistudio.lifetrackhub.ui.components.TaskDetailDialog
@@ -282,6 +286,11 @@ private fun AppShell(
     var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTxForm by rememberSaveable { mutableStateOf(false) }
     var editingTxId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showHabitForm by rememberSaveable { mutableStateOf(false) }
+    var editingHabitId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailHabitId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showNoteEditor by rememberSaveable { mutableStateOf(false) }
+    var editingNoteId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFocusDialog by rememberSaveable { mutableStateOf(false) }
     var focusTask by remember { mutableStateOf<TaskItem?>(null) }
@@ -289,10 +298,16 @@ private fun AppShell(
     val currentData = (uiState as? UiState.Success)?.data
     val editingTask = currentData?.tasks?.firstOrNull { it.id == editingTaskId && it.active }
     val editingTx = currentData?.transactions?.firstOrNull { it.id == editingTxId && it.active }
+    val editingHabit = currentData?.habits?.firstOrNull { it.id == editingHabitId && it.active }
+    val detailHabit = currentData?.habits?.firstOrNull { it.id == detailHabitId && it.active }
+    val editingNote = currentData?.notes?.firstOrNull { it.id == editingNoteId && it.active }
     val detailTask = currentData?.tasks?.firstOrNull { it.id == detailTaskId && it.active }
     val isTaskFormOpen = showAddTaskDialog || editingTask != null
     val isTxFormOpen = showTxForm || editingTx != null
-    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen
+    val isHabitFormOpen = showHabitForm || editingHabit != null
+    val isHabitDetailOpen = detailHabit != null
+    val isNoteEditorOpen = showNoteEditor || editingNote != null
+    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen || isHabitFormOpen || isHabitDetailOpen || isNoteEditorOpen
 
     if (detailTask != null && !isFullScreenFormOpen) {
         TaskDetailDialog(
@@ -469,7 +484,7 @@ private fun AppShell(
                     }
                 },
                 floatingActionButton = {
-                    if (currentData != null && !isFullScreenFormOpen && currentDestItem.id in setOf("today", "tasks", "finances")) {
+                    if (currentData != null && !isFullScreenFormOpen && currentDestItem.id in setOf("today", "tasks", "finances", "habits", "notes")) {
                         FloatingActionButton(
                             onClick = {
                                 when (currentDestItem.id) {
@@ -481,6 +496,14 @@ private fun AppShell(
                                         editingTxId = null
                                         showTxForm = true
                                     }
+                                    "habits" -> {
+                                        editingHabitId = null
+                                        showHabitForm = true
+                                    }
+                                    "notes" -> {
+                                        editingNoteId = null
+                                        showNoteEditor = true
+                                    }
                                     else -> showQuickAddSheet = true
                                 }
                             },
@@ -488,6 +511,8 @@ private fun AppShell(
                                 when (currentDestItem.id) {
                                     "tasks" -> "add_task_fab"
                                     "finances" -> "add_transaction_fab"
+                                    "habits" -> "add_habit_fab"
+                                    "notes" -> "add_note_fab"
                                     else -> "quick_add_fab"
                                 }
                             )
@@ -497,6 +522,8 @@ private fun AppShell(
                                 contentDescription = when (currentDestItem.id) {
                                     "tasks" -> "New task"
                                     "finances" -> "Add expense"
+                                    "habits" -> "New habit"
+                                    "notes" -> "New note"
                                     else -> "Quick add"
                                 }
                             )
@@ -604,21 +631,27 @@ private fun AppShell(
                                     composable<HabitsRoute> {
                                         HabitsScreen(
                                             habits = data.habits,
-                                            onAddHabit = viewModel::addHabit,
-                                            onUpdateHabit = viewModel::updateHabit,
+                                            onAddHabitClick = {
+                                                editingHabitId = null
+                                                showHabitForm = true
+                                            },
+                                            onOpenHabit = { detailHabitId = it.id },
                                             onToggleHabitDate = viewModel::toggleHabitDate,
-                                            onSaveHabitNote = viewModel::saveHabitNote,
-                                            onAddVacation = viewModel::addHabitVacation,
                                             onDeleteHabit = viewModel::deleteHabit
                                         )
                                     }
                                     composable<NotesRoute> {
                                         NotesScreen(
                                             notes = data.notes,
-                                            onAddNote = viewModel::addNote,
-                                            onUpdateNote = viewModel::updateNote,
+                                            onAddNoteClick = {
+                                                editingNoteId = null
+                                                showNoteEditor = true
+                                            },
+                                            onEditNote = { note ->
+                                                editingNoteId = note.id
+                                                showNoteEditor = true
+                                            },
                                             onTogglePin = viewModel::toggleNotePin,
-                                            onToggleArchive = viewModel::toggleNoteArchive,
                                             onDeleteNote = viewModel::deleteNote
                                         )
                                     }
@@ -687,6 +720,58 @@ private fun AppShell(
                     showTxForm = false
                     editingTxId = null
                 }
+            )
+        }
+        if (detailHabit != null && !isHabitFormOpen) {
+            HabitDetailScreen(
+                habit = detailHabit,
+                onDismiss = { detailHabitId = null },
+                onEdit = {
+                    editingHabitId = detailHabit.id
+                    detailHabitId = null
+                },
+                onToggleDate = { d -> viewModel.toggleHabitDate(detailHabit.id, d) },
+                onSaveNote = { d, note -> viewModel.saveHabitNote(detailHabit.id, d, note) },
+                onAddVacation = { s, e, r -> viewModel.addHabitVacation(detailHabit.id, s, e, r) },
+                onDelete = {
+                    viewModel.deleteHabit(detailHabit.id)
+                    detailHabitId = null
+                }
+            )
+        }
+        if (isHabitFormOpen) {
+            HabitFormScreen(
+                initial = editingHabit,
+                onDismiss = {
+                    showHabitForm = false
+                    editingHabitId = null
+                },
+                onSave = { h ->
+                    if (editingHabit == null) viewModel.addHabit(h) else viewModel.updateHabit(h)
+                    showHabitForm = false
+                    editingHabitId = null
+                }
+            )
+        }
+        if (isNoteEditorOpen && currentData != null) {
+            val noteCats = remember(currentData.notes) {
+                SampleData.noteCategoriesFor(currentData.notes.filter { it.active }).map { it.id }
+            }
+            NoteEditorScreen(
+                initial = editingNote,
+                existingCategories = noteCats,
+                onDismiss = {
+                    showNoteEditor = false
+                    editingNoteId = null
+                },
+                onSave = { n ->
+                    if (editingNote == null) viewModel.addNote(n) else viewModel.updateNote(n)
+                    showNoteEditor = false
+                    editingNoteId = null
+                },
+                onTogglePin = viewModel::toggleNotePin,
+                onToggleArchive = viewModel::toggleNoteArchive,
+                onDelete = viewModel::deleteNote
             )
         }
     }
