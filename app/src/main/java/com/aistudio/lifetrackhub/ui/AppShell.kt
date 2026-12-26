@@ -75,11 +75,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
+import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.SampleData
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AuthScreen
 import com.aistudio.lifetrackhub.ui.components.CommandPaletteDialog
+import com.aistudio.lifetrackhub.ui.components.DailyCheckinScreen
 import com.aistudio.lifetrackhub.ui.components.ErrorStateView
 import com.aistudio.lifetrackhub.ui.components.HabitDetailScreen
 import com.aistudio.lifetrackhub.ui.components.HabitFormScreen
@@ -291,6 +293,7 @@ private fun AppShell(
     var detailHabitId by rememberSaveable { mutableStateOf<String?>(null) }
     var showNoteEditor by rememberSaveable { mutableStateOf(false) }
     var editingNoteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingCheckinDate by rememberSaveable { mutableStateOf<String?>(null) }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFocusDialog by rememberSaveable { mutableStateOf(false) }
     var focusTask by remember { mutableStateOf<TaskItem?>(null) }
@@ -307,7 +310,8 @@ private fun AppShell(
     val isHabitFormOpen = showHabitForm || editingHabit != null
     val isHabitDetailOpen = detailHabit != null
     val isNoteEditorOpen = showNoteEditor || editingNote != null
-    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen || isHabitFormOpen || isHabitDetailOpen || isNoteEditorOpen
+    val isCheckinOpen = editingCheckinDate != null
+    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen || isHabitFormOpen || isHabitDetailOpen || isNoteEditorOpen || isCheckinOpen
 
     if (detailTask != null && !isFullScreenFormOpen) {
         TaskDetailDialog(
@@ -484,7 +488,7 @@ private fun AppShell(
                     }
                 },
                 floatingActionButton = {
-                    if (currentData != null && !isFullScreenFormOpen && currentDestItem.id in setOf("today", "tasks", "finances", "habits", "notes")) {
+                    if (currentData != null && !isFullScreenFormOpen && currentDestItem.id in setOf("today", "tasks", "finances", "habits", "notes", "insights")) {
                         FloatingActionButton(
                             onClick = {
                                 when (currentDestItem.id) {
@@ -504,6 +508,9 @@ private fun AppShell(
                                         editingNoteId = null
                                         showNoteEditor = true
                                     }
+                                    "insights" -> {
+                                        editingCheckinDate = DateUtils.todayString()
+                                    }
                                     else -> showQuickAddSheet = true
                                 }
                             },
@@ -513,6 +520,7 @@ private fun AppShell(
                                     "finances" -> "add_transaction_fab"
                                     "habits" -> "add_habit_fab"
                                     "notes" -> "add_note_fab"
+                                    "insights" -> "add_checkin_fab"
                                     else -> "quick_add_fab"
                                 }
                             )
@@ -524,6 +532,7 @@ private fun AppShell(
                                     "finances" -> "Add expense"
                                     "habits" -> "New habit"
                                     "notes" -> "New note"
+                                    "insights" -> "Daily check-in"
                                     else -> "Quick add"
                                 }
                             )
@@ -659,7 +668,7 @@ private fun AppShell(
                                         InsightsScreen(
                                             data = data,
                                             pomodoroSessions = pomodoroSessions,
-                                            onUpsertMetric = viewModel::upsertDailyMetric
+                                            onOpenCheckin = { date -> editingCheckinDate = date }
                                         )
                                     }
                                     composable<SettingsRoute> {
@@ -772,6 +781,16 @@ private fun AppShell(
                 onTogglePin = viewModel::toggleNotePin,
                 onToggleArchive = viewModel::toggleNoteArchive,
                 onDelete = viewModel::deleteNote
+            )
+        }
+        val activeCheckinDate = editingCheckinDate
+        if (activeCheckinDate != null && currentData != null) {
+            DailyCheckinScreen(
+                initial = currentData.dailyMetrics.firstOrNull { it.active && it.date == activeCheckinDate },
+                date = activeCheckinDate,
+                onDateSelected = { picked -> editingCheckinDate = picked },
+                onDismiss = { editingCheckinDate = null },
+                onSave = viewModel::upsertDailyMetric
             )
         }
     }

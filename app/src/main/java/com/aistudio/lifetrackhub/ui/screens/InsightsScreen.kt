@@ -16,30 +16,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,49 +44,49 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.aistudio.lifetrackhub.data.local.PomodoroSessionEntity
 import com.aistudio.lifetrackhub.domain.CorrelationEngine
-import com.aistudio.lifetrackhub.domain.DailyLifeMetric
 import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.UserAppData
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
-import com.aistudio.lifetrackhub.ui.components.MetricStatTile
 import com.aistudio.lifetrackhub.ui.components.SectionCard
-import com.aistudio.lifetrackhub.ui.theme.Emerald600
-import com.aistudio.lifetrackhub.ui.theme.Indigo600
-import com.aistudio.lifetrackhub.ui.theme.Purple600
+import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InsightsScreen(
     data: UserAppData,
     pomodoroSessions: List<PomodoroSessionEntity>,
-    onUpsertMetric: (DailyLifeMetric) -> Unit
+    onOpenCheckin: (String) -> Unit
 ) {
-    var range by remember { mutableStateOf("7d") } // 7d, 30d, all
-    var editingCheckinDate by remember { mutableStateOf<String?>(null) }
+    val tabLabels = remember { listOf("7 days", "30 days", "All") }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val today = DateUtils.todayString()
 
-    val cutoffDate = remember(range, today) {
-        when (range) {
-            "7d" -> DateUtils.offsetDateString(-6)
-            "30d" -> DateUtils.offsetDateString(-29)
+    val cutoffDate = remember(selectedTab, today) {
+        when (selectedTab) {
+            0 -> DateUtils.offsetDateString(-6)
+            1 -> DateUtils.offsetDateString(-29)
             else -> "0000-00-00"
         }
     }
 
     val activeMetrics = remember(data.dailyMetrics, cutoffDate) {
-        data.dailyMetrics.filter { it.active && it.date >= cutoffDate }.sortedByDescending { it.date }
+        data.dailyMetrics
+            .filter { it.active && it.date >= cutoffDate }
+            .sortedByDescending { it.date }
     }
-    val chartMetrics = remember(activeMetrics) { activeMetrics.sortedBy { it.date }.takeLast(14) }
+    val chartMetrics = remember(activeMetrics) {
+        activeMetrics.sortedBy { it.date }.takeLast(14)
+    }
     val correlations = remember(activeMetrics) {
         CorrelationEngine.analyzeLifeMetricCorrelations(activeMetrics)
     }
@@ -97,8 +94,9 @@ fun InsightsScreen(
     val avgSleep = activeMetrics.mapNotNull { it.sleepHours }.takeIf { it.isNotEmpty() }?.average()
     val avgMood = activeMetrics.mapNotNull { it.moodLevel?.toDouble() }.takeIf { it.isNotEmpty() }?.average()
     val avgFocus = activeMetrics.mapNotNull { it.focusHours }.takeIf { it.isNotEmpty() }?.average()
+
     val activeTasks = remember(data.tasks) { data.tasks.filter { it.active } }
-    val tasksCompleted = activeTasks.count {
+    val completedInRange = activeTasks.count {
         it.completed && (it.completedAt?.let { ms -> DateUtils.epochToLocalDateString(ms) >= cutoffDate } ?: true)
     }
     val completionRate = if (activeTasks.isNotEmpty()) {
@@ -112,136 +110,127 @@ fun InsightsScreen(
     }
     val totalFocusMinutes = workSessionsInRange.sumOf { it.durationMinutes }
 
-    val activeEditDate = editingCheckinDate
-    if (activeEditDate != null) {
-        DailyCheckinDialog(
-            initial = data.dailyMetrics.firstOrNull { it.active && it.date == activeEditDate },
-            date = activeEditDate,
-            onDismiss = { editingCheckinDate = null },
-            onSave = onUpsertMetric
-        )
-    }
+    val colorScheme = MaterialTheme.colorScheme
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .testTag("insights_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .testTag("insights_screen")
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Insights", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Button(onClick = { editingCheckinDate = today }, modifier = Modifier.testTag("daily_checkin_button")) {
-                    Text("Daily Check-in")
-                }
-            }
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = range == "7d", onClick = { range = "7d" }, label = { Text("7 Days") })
-                FilterChip(selected = range == "30d", onClick = { range = "30d" }, label = { Text("30 Days") })
-                FilterChip(selected = range == "all", onClick = { range = "all" }, label = { Text("All Time") })
-            }
-        }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricStatTile(
-                    label = "Avg Sleep",
-                    value = avgSleep?.let { String.format(Locale.US, "%.1fh", it) } ?: "—",
-                    subtitle = "${activeMetrics.size} check-ins",
-                    icon = Icons.Outlined.Insights,
-                    tint = Indigo600,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricStatTile(
-                    label = "Avg Mood",
-                    value = avgMood?.let { String.format(Locale.US, "%.1f/5", it) } ?: "—",
-                    subtitle = "$tasksCompleted tasks done",
-                    icon = Icons.Outlined.Insights,
-                    tint = Emerald600,
-                    modifier = Modifier.weight(1f)
+        PrimaryTabRow(selectedTabIndex = selectedTab) {
+            tabLabels.forEachIndexed { index, label ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index },
+                    text = { Text(label, maxLines = 1) },
+                    modifier = Modifier.testTag("insights_tab_${index}")
                 )
             }
         }
 
-        // Productivity & Pomodoro Focus summary
-        item {
-            SectionCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Outlined.Timer, contentDescription = null, tint = Purple600)
-                            Column {
-                                Text("Focus & Task Velocity", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp)
+        ) {
+            // Single clearly labelled summary card
+            item {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "Summary",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                SummaryFigure(
+                                    label = "Avg sleep",
+                                    value = avgSleep?.let { String.format(Locale.US, "%.1fh", it) } ?: "—",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SummaryFigure(
+                                    label = "Avg mood",
+                                    value = avgMood?.let { String.format(Locale.US, "%.1f/5", it) } ?: "—",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SummaryFigure(
+                                    label = "Tasks done",
+                                    value = "$completedInRange",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Task completion",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "$completionRate%",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colorScheme.primary
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { (completionRate / 100f).coerceIn(0f, 1f) },
+                                    color = colorScheme.primary,
+                                    trackColor = colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                )
                                 Text(
-                                    "${workSessionsInRange.size} Pomodoro sessions · ${totalFocusMinutes}m logged",
+                                    text = buildString {
+                                        append("${workSessionsInRange.size} focus sessions · ${totalFocusMinutes}m")
+                                        append(" · ${activeMetrics.size} check-ins")
+                                        avgFocus?.let {
+                                            append(String.format(Locale.US, " · %.1fh focus/day", it))
+                                        }
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Text(
-                            "$completionRate%",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Purple600
-                        )
                     }
-                    LinearProgressIndicator(
-                        progress = { (completionRate / 100f).coerceIn(0f, 1f) },
-                        color = Purple600,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                    )
-                    Text(
-                        text = buildString {
-                            append("Task completion: ${activeTasks.count { it.completed }}/${activeTasks.size}")
-                            avgFocus?.let { append(String.format(Locale.US, " · Avg check-in focus: %.1fh/day", it)) }
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-        }
 
-        // Native Canvas Sleep & Mood Trend Chart
-        if (chartMetrics.size >= 2) {
-            item {
-                SectionCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Sleep & Mood Trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("${chartMetrics.size} days", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Sleep and mood trend chart
+            if (chartMetrics.size >= 2) {
+                item {
+                    Spacer(Modifier.height(16.dp))
+                    SectionHeader(title = "Sleep and mood trend")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TrendLegendItem(colorScheme.primary.copy(alpha = 0.45f), "Sleep (0–12h)", isDot = false)
+                            TrendLegendItem(colorScheme.tertiary, "Mood (1–5)", isDot = true)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(Indigo600.copy(alpha = 0.7f)))
-                                Text("Sleep (0–12h)", style = MaterialTheme.typography.labelSmall)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(Emerald600))
-                                Text("Mood (1–5)", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        val outlineColor = MaterialTheme.colorScheme.outlineVariant
+                        val outlineColor = colorScheme.outlineVariant
+                        val barColor = colorScheme.primary.copy(alpha = 0.35f)
+                        val lineColor = colorScheme.tertiary
                         Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(140.dp)
+                                .height(132.dp)
                         ) {
                             val w = size.width
                             val h = size.height
@@ -249,26 +238,23 @@ fun InsightsScreen(
                             val slotW = w / count
                             val barW = (slotW * 0.45f).coerceAtMost(32f)
 
-                            // Subtle horizontal guides
                             for (step in 1..3) {
                                 val y = h * (step / 4f)
                                 drawLine(outlineColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
                             }
 
-                            // Sleep bars
                             chartMetrics.forEachIndexed { idx, m ->
                                 val sleepVal = (m.sleepHours ?: 0.0).coerceIn(0.0, 12.0).toFloat()
                                 val barH = (sleepVal / 12f) * h
                                 val x = idx * slotW + (slotW - barW) / 2f
                                 drawRoundRect(
-                                    color = Indigo600.copy(alpha = 0.42f),
+                                    color = barColor,
                                     topLeft = Offset(x, h - barH),
                                     size = Size(barW, barH),
                                     cornerRadius = CornerRadius(8f, 8f)
                                 )
                             }
 
-                            // Mood trend line
                             val linePath = Path()
                             var started = false
                             chartMetrics.forEachIndexed { idx, m ->
@@ -281,156 +267,215 @@ fun InsightsScreen(
                                 } else {
                                     linePath.lineTo(cx, cy)
                                 }
-                                drawCircle(color = Emerald600, radius = 6f, center = Offset(cx, cy))
+                                drawCircle(color = lineColor, radius = 6f, center = Offset(cx, cy))
                             }
                             if (started) {
                                 drawPath(
                                     path = linePath,
-                                    color = Emerald600,
+                                    color = lineColor,
                                     style = Stroke(width = 4f, cap = StrokeCap.Round)
                                 )
                             }
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(chartMetrics.first().date.takeLast(5), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(chartMetrics.last().date.takeLast(5), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = DateUtils.formatShortDate(chartMetrics.first().date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = DateUtils.formatShortDate(chartMetrics.last().date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
             }
-        }
 
-        item {
-            Text("Statistical Correlations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-
-        if (correlations.isEmpty()) {
+            // Statistical correlations
             item {
-                EmptyStatePanel(
-                    icon = Icons.Outlined.Insights,
-                    title = "Not enough paired data yet",
-                    description = "Log at least 3 days of check-ins so Pearson correlations can be computed honestly from your own records.",
-                    actionLabel = "Log Today's Check-in",
-                    onAction = { editingCheckinDate = today }
-                )
+                Spacer(Modifier.height(16.dp))
+                SectionHeader(title = "Correlations")
             }
-        } else {
-            items(correlations, key = { "${it.metricA}-${it.metricB}" }) { corr ->
-                SectionCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${corr.metricA} × ${corr.metricB}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+
+            if (correlations.isEmpty()) {
+                item {
+                    EmptyStatePanel(
+                        icon = Icons.Outlined.Insights,
+                        title = "Not enough data yet",
+                        description = "Log at least 3 days of check-ins to calculate correlations from your records.",
+                        actionLabel = "Log check-in",
+                        onAction = { onOpenCheckin(today) }
+                    )
+                }
+            } else {
+                items(correlations, key = { "${it.metricA}-${it.metricB}" }) { corr ->
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = "${corr.metricA} × ${corr.metricB}",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        },
+                        supportingContent = {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
                                 Text(
-                                    "r = ${if (corr.coefficient > 0) "+" else ""}${corr.coefficient}",
+                                    text = corr.insightText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${corr.relationship} · n = ${corr.sampleSize} days · ${corr.confidence} confidence",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    color = colorScheme.primary
                                 )
                             }
-                        }
-                        Text(corr.insightText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${corr.relationship} · n = ${corr.sampleSize} days · ${corr.confidence} confidence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
+                        },
+                        trailingContent = {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "r = ${if (corr.coefficient > 0) "+" else ""}${corr.coefficient}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    HorizontalDivider(
+                        color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            }
+
+            // Recent check-ins
+            if (activeMetrics.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(16.dp))
+                    SectionHeader(title = "Recent check-ins")
+                }
+                items(activeMetrics.take(10), key = { it.date }) { m ->
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = DateUtils.formatShortDate(m.date),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Sleep ${m.sleepHours ?: "-"}h · Mood ${m.moodLevel ?: "-"}/5 · Energy ${m.energyLevel ?: "-"}/5 · Stress ${m.stressLevel ?: "-"}/5",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = buildString {
+                                        append("Water ${m.waterLitres ?: "-"}L · Focus ${m.focusHours ?: "-"}h")
+                                        m.stepsCount?.let { append(" · $it steps") }
+                                        if (m.workoutDone == true) append(" · Workout")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                                if (m.journalNotes.isNotBlank()) {
+                                    Text(
+                                        text = m.journalNotes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                            }
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Edit check-in",
+                                modifier = Modifier.size(18.dp),
+                                tint = colorScheme.onSurfaceVariant
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenCheckin(m.date) }
+                            .testTag("checkin_row_${m.date}")
+                    )
+                    HorizontalDivider(
+                        color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
             }
         }
-
-        if (activeMetrics.isNotEmpty()) {
-            item { Text("Recent Check-ins (tap to edit)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-            items(activeMetrics.take(10), key = { it.date }) { m ->
-                SectionCard(modifier = Modifier.clickable { editingCheckinDate = m.date }) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(DateUtils.formatShortDate(m.date), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("Sleep ${m.sleepHours ?: "-"}h · Mood ${m.moodLevel ?: "-"}/5 · Energy ${m.energyLevel ?: "-"}/5 · Stress ${m.stressLevel ?: "-"}/5", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Water ${m.waterLitres ?: "-"}L · Focus ${m.focusHours ?: "-"}h · Steps ${m.stepsCount ?: "-"}${if (m.workoutDone == true) " · Workout ✓" else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (m.journalNotes.isNotBlank()) Text(m.journalNotes, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Icon(
-                            Icons.Outlined.Edit,
-                            contentDescription = "Edit check-in for ${m.date}",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        item { Spacer(Modifier.height(72.dp)) }
     }
 }
 
 @Composable
-private fun DailyCheckinDialog(
-    initial: DailyLifeMetric?,
-    date: String,
-    onDismiss: () -> Unit,
-    onSave: (DailyLifeMetric) -> Unit
+private fun SummaryFigure(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
 ) {
-    var sleep by remember { mutableFloatStateOf((initial?.sleepHours ?: 7.0).toFloat()) }
-    var mood by remember { mutableIntStateOf(initial?.moodLevel ?: 4) }
-    var energy by remember { mutableIntStateOf(initial?.energyLevel ?: 4) }
-    var stress by remember { mutableIntStateOf(initial?.stressLevel ?: 2) }
-    var water by remember { mutableFloatStateOf((initial?.waterLitres ?: 2.0).toFloat()) }
-    var focus by remember { mutableFloatStateOf((initial?.focusHours ?: 3.0).toFloat()) }
-    var steps by remember { mutableStateOf(initial?.stepsCount?.toString().orEmpty()) }
-    var screenTime by remember { mutableStateOf(initial?.screenTimeHours?.toString().orEmpty()) }
-    var workout by remember { mutableStateOf(initial?.workoutDone ?: false) }
-    var notes by remember { mutableStateOf(initial?.journalNotes.orEmpty()) }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Daily Check-in · ${DateUtils.formatShortDate(date)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Sleep: ${String.format(Locale.US, "%.1f", sleep)} hrs", style = MaterialTheme.typography.labelLarge)
-                Slider(value = sleep, onValueChange = { sleep = it }, valueRange = 0f..14f)
-                Text("Mood: $mood / 5", style = MaterialTheme.typography.labelLarge)
-                Slider(value = mood.toFloat(), onValueChange = { mood = it.toInt() }, valueRange = 1f..5f, steps = 3)
-                Text("Energy: $energy / 5", style = MaterialTheme.typography.labelLarge)
-                Slider(value = energy.toFloat(), onValueChange = { energy = it.toInt() }, valueRange = 1f..5f, steps = 3)
-                Text("Stress: $stress / 5", style = MaterialTheme.typography.labelLarge)
-                Slider(value = stress.toFloat(), onValueChange = { stress = it.toInt() }, valueRange = 1f..5f, steps = 3)
-                Text("Water: ${String.format(Locale.US, "%.1f", water)} L", style = MaterialTheme.typography.labelLarge)
-                Slider(value = water, onValueChange = { water = it }, valueRange = 0f..6f)
-                Text("Focus: ${String.format(Locale.US, "%.1f", focus)} hrs", style = MaterialTheme.typography.labelLarge)
-                Slider(value = focus, onValueChange = { focus = it }, valueRange = 0f..12f)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = steps, onValueChange = { steps = it }, label = { Text("Steps") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = screenTime, onValueChange = { screenTime = it }, label = { Text("Screen hrs") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Workout completed")
-                    Switch(checked = workout, onCheckedChange = { workout = it })
-                }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Journal note") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = {
-                            onSave(
-                                DailyLifeMetric(
-                                    id = "metric-$date",
-                                    date = date,
-                                    sleepHours = ((sleep * 10).toInt() / 10.0),
-                                    moodLevel = mood,
-                                    energyLevel = energy,
-                                    stressLevel = stress,
-                                    waterLitres = ((water * 10).toInt() / 10.0),
-                                    focusHours = ((focus * 10).toInt() / 10.0),
-                                    stepsCount = steps.toIntOrNull(),
-                                    screenTimeHours = screenTime.toDoubleOrNull(),
-                                    workoutDone = workout,
-                                    journalNotes = notes.trim()
-                                )
-                            )
-                            onDismiss()
-                        },
-                        modifier = Modifier.testTag("save_checkin_button")
-                    ) { Text("Save") }
-                }
-            }
-        }
+@Composable
+private fun TrendLegendItem(
+    color: Color,
+    label: String,
+    isDot: Boolean
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(if (isDot) CircleShape else RoundedCornerShape(2.dp))
+                .background(color)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
