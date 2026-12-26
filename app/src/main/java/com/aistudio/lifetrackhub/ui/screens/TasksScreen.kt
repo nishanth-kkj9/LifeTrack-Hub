@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -73,6 +74,7 @@ fun TasksScreen(
     onUpdateTask: (TaskItem) -> Unit,
     onOpenTask: (TaskItem) -> Unit,
     onStartFocus: (TaskItem) -> Unit,
+    onOpenPomodoro: () -> Unit,
     onApplyTemplate: (TaskTemplate) -> Unit,
     onClearCompleted: () -> Unit
 ) {
@@ -112,22 +114,51 @@ fun TasksScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Tasks", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("${activeTasks.count { !it.completed }} remaining · $doneCount done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Tasks", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            "${activeTasks.count { !it.completed }} remaining · $doneCount done",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenPomodoro,
+                        modifier = Modifier.testTag("tasks_open_pomodoro_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.Timer,
+                            contentDescription = "Open focus timer",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { showTemplates = true }, modifier = Modifier.testTag("task_templates_button")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { showTemplates = true },
+                        modifier = Modifier.testTag("task_templates_button")
+                    ) {
                         Icon(Icons.AutoMirrored.Outlined.LibraryBooks, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Templates")
                     }
-                    Button(onClick = onOpenNewTaskDialog, modifier = Modifier.testTag("add_task_button")) {
+                    Button(
+                        onClick = onOpenNewTaskDialog,
+                        modifier = Modifier.testTag("add_task_button")
+                    ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("New")

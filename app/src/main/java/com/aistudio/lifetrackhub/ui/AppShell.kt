@@ -1,25 +1,23 @@
 package com.aistudio.lifetrackhub.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Description
@@ -29,14 +27,14 @@ import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -62,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -81,7 +78,8 @@ import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AddEditTaskDialog
 import com.aistudio.lifetrackhub.ui.components.AuthScreen
 import com.aistudio.lifetrackhub.ui.components.CommandPaletteDialog
-import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
+import com.aistudio.lifetrackhub.ui.components.ErrorStateView
+import com.aistudio.lifetrackhub.ui.components.LoadingStateView
 import com.aistudio.lifetrackhub.ui.components.PomodoroFocusDialog
 import com.aistudio.lifetrackhub.ui.components.TaskDetailDialog
 import com.aistudio.lifetrackhub.ui.screens.CalendarScreen
@@ -105,6 +103,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object TasksRoute
 @Serializable data object CalendarRoute
 @Serializable data object FinancesRoute
+@Serializable data object MoreRoute
 @Serializable data object HabitsRoute
 @Serializable data object NotesRoute
 @Serializable data object InsightsRoute
@@ -114,29 +113,36 @@ private data class NavDest(
     val id: String,
     val label: String,
     val icon: ImageVector,
-    val route: Any
+    val route: Any,
+    val subtitle: String? = null
 )
 
 private val PRIMARY_DESTS = listOf(
     NavDest("today", "Today", Icons.Outlined.Today, HomeRoute),
     NavDest("tasks", "Tasks", Icons.Outlined.CheckCircle, TasksRoute),
+    NavDest("calendar", "Calendar", Icons.Outlined.CalendarMonth, CalendarRoute),
     NavDest("finances", "Money", Icons.Outlined.AccountBalanceWallet, FinancesRoute)
 )
 
+private val MORE_NAV_DEST = NavDest("more", "More", Icons.Outlined.MoreHoriz, MoreRoute)
+
+private val BOTTOM_BAR_DESTS = PRIMARY_DESTS + MORE_NAV_DEST
+
 private val SECONDARY_DESTS = listOf(
-    NavDest("calendar", "Calendar", Icons.Outlined.CalendarMonth, CalendarRoute),
-    NavDest("habits", "Habits", Icons.Outlined.LocalFireDepartment, HabitsRoute),
-    NavDest("notes", "Notes", Icons.Outlined.Description, NotesRoute),
-    NavDest("insights", "Insights", Icons.Outlined.Insights, InsightsRoute),
-    NavDest("settings", "Settings", Icons.Outlined.Settings, SettingsRoute)
+    NavDest("habits", "Habits", Icons.Outlined.LocalFireDepartment, HabitsRoute, "Daily streaks and check-ins"),
+    NavDest("notes", "Notes", Icons.Outlined.Description, NotesRoute, "Quick notes and checklists"),
+    NavDest("insights", "Insights", Icons.Outlined.Insights, InsightsRoute, "Trends and daily check-in"),
+    NavDest("settings", "Settings", Icons.Outlined.Settings, SettingsRoute, "Account, sync, theme, and backup")
 )
 
 private val ALL_DESTS = PRIMARY_DESTS + SECONDARY_DESTS
+private val ROUTE_DESTS = PRIMARY_DESTS + MORE_NAV_DEST + SECONDARY_DESTS
 
 private fun routeIdFromString(id: String): Any = when (id) {
     "tasks" -> TasksRoute
     "calendar" -> CalendarRoute
     "finances" -> FinancesRoute
+    "more" -> MoreRoute
     "habits" -> HabitsRoute
     "notes" -> NotesRoute
     "insights" -> InsightsRoute
@@ -203,12 +209,13 @@ private fun AppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
 
-    val currentDestItem = ALL_DESTS.firstOrNull { dest ->
+    val currentDestItem = ROUTE_DESTS.firstOrNull { dest ->
         when (dest.route) {
             HomeRoute -> currentDest?.hasRoute<HomeRoute>() == true
             TasksRoute -> currentDest?.hasRoute<TasksRoute>() == true
             CalendarRoute -> currentDest?.hasRoute<CalendarRoute>() == true
             FinancesRoute -> currentDest?.hasRoute<FinancesRoute>() == true
+            MoreRoute -> currentDest?.hasRoute<MoreRoute>() == true
             HabitsRoute -> currentDest?.hasRoute<HabitsRoute>() == true
             NotesRoute -> currentDest?.hasRoute<NotesRoute>() == true
             InsightsRoute -> currentDest?.hasRoute<InsightsRoute>() == true
@@ -217,6 +224,9 @@ private fun AppShell(
         }
     } ?: PRIMARY_DESTS.first()
 
+    val inSecondary = SECONDARY_DESTS.any { it.id == currentDestItem.id }
+    val onMoreRoot = currentDest?.hasRoute<MoreRoute>() == true
+
     fun navigateSingleTop(route: Any) {
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
@@ -224,6 +234,23 @@ private fun AppShell(
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    fun navigateFromMore(route: Any) {
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    fun navigateFromContent(route: Any, useRailLayout: Boolean) {
+        val isSecondaryRoute = SECONDARY_DESTS.any { it.route == route }
+        if (isSecondaryRoute && !useRailLayout) {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        } else {
+            navigateSingleTop(route)
         }
     }
 
@@ -245,7 +272,6 @@ private fun AppShell(
         }
     }
 
-    var showMoreSheet by remember { mutableStateOf(false) }
     var showCommandPalette by remember { mutableStateOf(false) }
     var showAddTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
@@ -262,13 +288,6 @@ private fun AppShell(
             .sumOf { it.durationMinutes }
     }
 
-    if (showCommandPalette && currentData != null) {
-        CommandPaletteDialog(
-            data = currentData,
-            onDismiss = { showCommandPalette = false },
-            onNavigate = { routeId -> navigateSingleTop(routeIdFromString(routeId)) }
-        )
-    }
     if (showAddTaskDialog || editingTask != null) {
         AddEditTaskDialog(
             initial = editingTask,
@@ -315,51 +334,20 @@ private fun AppShell(
             onDeleteSession = viewModel::deletePomodoroSession
         )
     }
-    if (showMoreSheet) {
-        ModalBottomSheet(onDismissRequest = { showMoreSheet = false }) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    "More Views",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                SECONDARY_DESTS.forEach { dest ->
-                    val selected = currentDestItem.id == dest.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                navigateSingleTop(dest.route)
-                                showMoreSheet = false
-                            }
-                            .padding(vertical = 14.dp, horizontal = 8.dp)
-                            .testTag("more_nav_${dest.id}"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            dest.icon,
-                            contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Text(
-                            dest.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                }
-                Spacer(Modifier.size(20.dp))
-            }
-        }
-    }
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
+
+        if (showCommandPalette && currentData != null) {
+            CommandPaletteDialog(
+                data = currentData,
+                onDismiss = { showCommandPalette = false },
+                onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) }
+            )
+        }
+
+        val showBackButton = inSecondary && (
+            !useRail || navController.previousBackStackEntry?.destination?.hasRoute<MoreRoute>() == true
+        )
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (useRail) {
@@ -369,7 +357,8 @@ private fun AppShell(
                             selected = currentDestItem.id == dest.id,
                             onClick = { navigateSingleTop(dest.route) },
                             icon = { Icon(dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label, maxLines = 1) }
+                            label = { Text(dest.label, maxLines = 1) },
+                            modifier = Modifier.testTag("rail_nav_${dest.id}")
                         )
                     }
                 }
@@ -382,52 +371,55 @@ private fun AppShell(
                 topBar = {
                     TopAppBar(
                         title = {
-                            Text(
-                                text = currentDestItem.label,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text(text = currentDestItem.label)
+                        },
+                        navigationIcon = {
+                            if (showBackButton) {
+                                IconButton(
+                                    onClick = {
+                                        if (!navController.popBackStack()) {
+                                            navigateSingleTop(if (useRail) HomeRoute else MoreRoute)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("top_bar_back_button")
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Back"
+                                    )
+                                }
+                            }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                         actions = {
-                            IconButton(
-                                onClick = {
-                                    focusTask = null
-                                    showFocusDialog = true
-                                },
-                                modifier = Modifier.testTag("open_pomodoro_button")
-                            ) {
-                                Icon(Icons.Outlined.Timer, contentDescription = "Open Pomodoro timer")
-                            }
                             IconButton(
                                 onClick = { showCommandPalette = true },
                                 modifier = Modifier.testTag("search_button")
                             ) {
                                 Icon(Icons.Outlined.Search, contentDescription = "Search")
                             }
-                            IconButton(
-                                onClick = { viewModel.forceSync() },
-                                modifier = Modifier.testTag("sync_status_button")
-                            ) {
-                                when (syncState) {
-                                    SyncState.Synced -> Icon(
-                                        Icons.Outlined.CloudDone,
-                                        contentDescription = "Synced with cloud",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    SyncState.Syncing -> Icon(
-                                        Icons.Outlined.CloudSync,
-                                        contentDescription = "Syncing with cloud"
-                                    )
-                                    SyncState.OfflinePending -> Icon(
-                                        Icons.Outlined.CloudUpload,
-                                        contentDescription = "Offline — queued for background sync",
-                                        tint = MaterialTheme.colorScheme.secondary
-                                    )
-                                    is SyncState.Error -> Icon(
-                                        Icons.Outlined.ErrorOutline,
-                                        contentDescription = "Sync error — tap to retry",
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
+                            if (syncState !is SyncState.Synced) {
+                                IconButton(
+                                    onClick = { viewModel.forceSync() },
+                                    modifier = Modifier.testTag("sync_status_button")
+                                ) {
+                                    when (syncState) {
+                                        SyncState.Syncing -> Icon(
+                                            Icons.Outlined.CloudSync,
+                                            contentDescription = "Syncing with cloud"
+                                        )
+                                        SyncState.OfflinePending -> Icon(
+                                            Icons.Outlined.CloudUpload,
+                                            contentDescription = "Offline — queued for background sync",
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                        is SyncState.Error -> Icon(
+                                            Icons.Outlined.ErrorOutline,
+                                            contentDescription = "Sync error — tap to retry",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                        SyncState.Synced -> Unit
+                                    }
                                 }
                             }
                         }
@@ -436,23 +428,35 @@ private fun AppShell(
                 bottomBar = {
                     if (!useRail) {
                         NavigationBar(modifier = Modifier.testTag("bottom_nav_bar")) {
-                            PRIMARY_DESTS.forEach { dest ->
+                            BOTTOM_BAR_DESTS.forEach { dest ->
+                                val isMoreTab = dest.route == MoreRoute
+                                val selected = if (isMoreTab) {
+                                    onMoreRoot || inSecondary
+                                } else {
+                                    currentDestItem.id == dest.id
+                                }
                                 NavigationBarItem(
-                                    selected = currentDestItem.id == dest.id,
-                                    onClick = { navigateSingleTop(dest.route) },
+                                    selected = selected,
+                                    onClick = {
+                                        if (isMoreTab && inSecondary) {
+                                            if (!navController.popBackStack<MoreRoute>(inclusive = false)) {
+                                                navController.navigate(MoreRoute) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = false
+                                                }
+                                            }
+                                        } else {
+                                            navigateSingleTop(dest.route)
+                                        }
+                                    },
                                     icon = { Icon(dest.icon, contentDescription = dest.label) },
                                     label = { Text(dest.label, maxLines = 1) },
                                     modifier = Modifier.testTag("nav_${dest.id}_button")
                                 )
                             }
-                            val inSecondary = SECONDARY_DESTS.any { it.id == currentDestItem.id }
-                            NavigationBarItem(
-                                selected = inSecondary,
-                                onClick = { showMoreSheet = true },
-                                icon = { Icon(Icons.Outlined.MoreHoriz, contentDescription = "More") },
-                                label = { Text("More") },
-                                modifier = Modifier.testTag("nav_more_button")
-                            )
                         }
                     }
                 }
@@ -466,15 +470,14 @@ private fun AppShell(
                     Box(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                         when (val state = uiState) {
                             UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
+                                LoadingStateView()
                             }
-                            is UiState.Error -> Box(Modifier.padding(24.dp)) {
-                                EmptyStatePanel(
-                                    icon = Icons.Outlined.ErrorOutline,
-                                    title = "Sync Error",
-                                    description = state.message,
-                                    actionLabel = "Retry",
-                                    onAction = { viewModel.forceSync() }
+                            is UiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                ErrorStateView(
+                                    title = "Sync error",
+                                    message = state.message,
+                                    retryLabel = "Retry",
+                                    onRetry = { viewModel.forceSync() }
                                 )
                             }
                             is UiState.Success -> {
@@ -503,7 +506,7 @@ private fun AppShell(
                                                 showFocusDialog = true
                                             },
                                             onToggleHabit = { viewModel.toggleHabitDate(it) },
-                                            onNavigate = { routeId -> navigateSingleTop(routeIdFromString(routeId)) },
+                                            onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) },
                                             onLoadSample = viewModel::loadSampleData
                                         )
                                     }
@@ -522,6 +525,10 @@ private fun AppShell(
                                                 focusTask = task
                                                 showFocusDialog = true
                                             },
+                                            onOpenPomodoro = {
+                                                focusTask = null
+                                                showFocusDialog = true
+                                            },
                                             onApplyTemplate = viewModel::applyTaskTemplate
                                         )
                                     }
@@ -531,7 +538,7 @@ private fun AppShell(
                                             weekStartsOnMonday = preferences.weekStartsOnMonday,
                                             use24Hour = preferences.use24HourTime,
                                             onOpenTask = { detailTaskId = it.id },
-                                            onNavigate = { routeId -> navigateSingleTop(routeIdFromString(routeId)) }
+                                            onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) }
                                         )
                                     }
                                     composable<FinancesRoute> {
@@ -546,6 +553,12 @@ private fun AppShell(
                                             onAddRecurring = viewModel::addRecurringTransaction,
                                             onDeleteRecurring = viewModel::deleteRecurringTransaction,
                                             onUpdateBudget = viewModel::updateBudget
+                                        )
+                                    }
+                                    composable<MoreRoute> {
+                                        MoreScreen(
+                                            items = SECONDARY_DESTS,
+                                            onOpen = { navigateFromMore(it.route) }
                                         )
                                     }
                                     composable<HabitsRoute> {
@@ -603,6 +616,61 @@ private fun AppShell(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MoreScreen(
+    items: List<NavDest>,
+    onOpen: (NavDest) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("more_screen")
+    ) {
+        items(items, key = { it.id }) { dest ->
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = dest.label,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                },
+                supportingContent = dest.subtitle?.let { subtitle ->
+                    {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = dest.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(dest) }
+                    .testTag("more_nav_${dest.id}")
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
         }
     }
 }
