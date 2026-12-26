@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +77,6 @@ import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UiState
-import com.aistudio.lifetrackhub.ui.components.AddEditTaskDialog
 import com.aistudio.lifetrackhub.ui.components.AuthScreen
 import com.aistudio.lifetrackhub.ui.components.CommandPaletteDialog
 import com.aistudio.lifetrackhub.ui.components.ErrorStateView
@@ -84,6 +84,7 @@ import com.aistudio.lifetrackhub.ui.components.LoadingStateView
 import com.aistudio.lifetrackhub.ui.components.PomodoroFocusDialog
 import com.aistudio.lifetrackhub.ui.components.QuickAddSheet
 import com.aistudio.lifetrackhub.ui.components.TaskDetailDialog
+import com.aistudio.lifetrackhub.ui.components.TaskFormScreen
 import com.aistudio.lifetrackhub.ui.screens.CalendarScreen
 import com.aistudio.lifetrackhub.ui.screens.FinancesScreen
 import com.aistudio.lifetrackhub.ui.screens.HabitsScreen
@@ -275,34 +276,26 @@ private fun AppShell(
     }
 
     var showCommandPalette by remember { mutableStateOf(false) }
-    var showQuickAddSheet by remember { mutableStateOf(false) }
-    var showAddTaskDialog by remember { mutableStateOf(false) }
-    var editingTask by remember { mutableStateOf<TaskItem?>(null) }
-    var detailTaskId by remember { mutableStateOf<String?>(null) }
-    var showFocusDialog by remember { mutableStateOf(false) }
+    var showQuickAddSheet by rememberSaveable { mutableStateOf(false) }
+    var showAddTaskDialog by rememberSaveable { mutableStateOf(false) }
+    var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showFocusDialog by rememberSaveable { mutableStateOf(false) }
     var focusTask by remember { mutableStateOf<TaskItem?>(null) }
 
     val currentData = (uiState as? UiState.Success)?.data
+    val editingTask = currentData?.tasks?.firstOrNull { it.id == editingTaskId && it.active }
     val detailTask = currentData?.tasks?.firstOrNull { it.id == detailTaskId && it.active }
+    val isTaskFormOpen = showAddTaskDialog || editingTask != null
 
-    if (showAddTaskDialog || editingTask != null) {
-        AddEditTaskDialog(
-            initial = editingTask,
-            onDismiss = { showAddTaskDialog = false; editingTask = null },
-            onSave = { t ->
-                if (editingTask == null) viewModel.addTask(t) else viewModel.updateTask(t)
-                showAddTaskDialog = false; editingTask = null
-            }
-        )
-    }
-    if (detailTask != null) {
+    if (detailTask != null && !isTaskFormOpen) {
         TaskDetailDialog(
             task = detailTask,
             use24Hour = preferences.use24HourTime,
             onDismiss = { detailTaskId = null },
             onToggleSubtask = { subId -> viewModel.toggleSubtask(detailTask.id, subId) },
             onAddSubtask = { title -> viewModel.addSubtask(detailTask.id, title) },
-            onEdit = { editingTask = detailTask; detailTaskId = null },
+            onEdit = { editingTaskId = detailTask.id; detailTaskId = null },
             onStartFocus = {
                 focusTask = detailTask
                 showFocusDialog = true
@@ -342,7 +335,8 @@ private fun AppShell(
             onAddNote = viewModel::addNote
         )
     }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
         if (showCommandPalette && currentData != null) {
@@ -469,12 +463,24 @@ private fun AppShell(
                     }
                 },
                 floatingActionButton = {
-                    if (currentData != null && currentDestItem.id == "today") {
+                    if (currentData != null && !isTaskFormOpen && (currentDestItem.id == "today" || currentDestItem.id == "tasks")) {
                         FloatingActionButton(
-                            onClick = { showQuickAddSheet = true },
-                            modifier = Modifier.testTag("quick_add_fab")
+                            onClick = {
+                                if (currentDestItem.id == "tasks") {
+                                    editingTaskId = null
+                                    showAddTaskDialog = true
+                                } else {
+                                    showQuickAddSheet = true
+                                }
+                            },
+                            modifier = Modifier.testTag(
+                                if (currentDestItem.id == "tasks") "add_task_fab" else "quick_add_fab"
+                            )
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Quick add")
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = if (currentDestItem.id == "tasks") "New task" else "Quick add"
+                            )
                         }
                     }
                 }
@@ -521,11 +527,14 @@ private fun AppShell(
                                         TasksScreen(
                                             tasks = data.tasks,
                                             use24Hour = preferences.use24HourTime,
-                                            onAddTask = viewModel::addTask,
-                                            onOpenNewTaskDialog = { showAddTaskDialog = true },
+                                            onOpenNewTask = {
+                                                editingTaskId = null
+                                                showAddTaskDialog = true
+                                            },
                                             onToggleTask = viewModel::toggleTaskComplete,
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onUpdateTask = viewModel::updateTask,
+                                            onDeleteTask = viewModel::deleteTask,
                                             onClearCompleted = viewModel::clearCompletedTasks,
                                             onOpenTask = { detailTaskId = it.id },
                                             onStartFocus = { task ->
@@ -623,6 +632,23 @@ private fun AppShell(
                     }
                 }
             }
+        }
+        }
+
+        if (isTaskFormOpen) {
+            TaskFormScreen(
+                initial = editingTask,
+                use24Hour = preferences.use24HourTime,
+                onDismiss = {
+                    showAddTaskDialog = false
+                    editingTaskId = null
+                },
+                onSave = { t ->
+                    if (editingTask == null) viewModel.addTask(t) else viewModel.updateTask(t)
+                    showAddTaskDialog = false
+                    editingTaskId = null
+                }
+            )
         }
     }
 }

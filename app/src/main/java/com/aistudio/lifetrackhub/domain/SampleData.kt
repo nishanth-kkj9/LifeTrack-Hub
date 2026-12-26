@@ -258,7 +258,7 @@ object SampleData {
             ),
             TransactionItem(
                 id = "tx-4",
-                title = "Campus Dining Lunch & Coffee",
+                title = "Lunch & coffee",
                 amount = 185.0,
                 type = "expense",
                 category = "Food & Dining",
