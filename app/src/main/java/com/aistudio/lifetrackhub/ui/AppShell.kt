@@ -77,7 +77,6 @@ import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
 import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.SampleData
-import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AuthScreen
 import com.aistudio.lifetrackhub.ui.components.DailyCheckinScreen
@@ -296,7 +295,7 @@ private fun AppShell(
     var editingCheckinDate by rememberSaveable { mutableStateOf<String?>(null) }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFocusDialog by rememberSaveable { mutableStateOf(false) }
-    var focusTask by remember { mutableStateOf<TaskItem?>(null) }
+    var focusTaskId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val currentData = (uiState as? UiState.Success)?.data
     val editingTask = currentData?.tasks?.firstOrNull { it.id == editingTaskId && it.active }
@@ -305,6 +304,7 @@ private fun AppShell(
     val detailHabit = currentData?.habits?.firstOrNull { it.id == detailHabitId && it.active }
     val editingNote = currentData?.notes?.firstOrNull { it.id == editingNoteId && it.active }
     val detailTask = currentData?.tasks?.firstOrNull { it.id == detailTaskId && it.active }
+    val focusTask = currentData?.tasks?.firstOrNull { it.id == focusTaskId && it.active }
     val isTaskFormOpen = showAddTaskDialog || editingTask != null
     val isTxFormOpen = showTxForm || editingTx != null
     val isHabitFormOpen = showHabitForm || editingHabit != null
@@ -322,7 +322,7 @@ private fun AppShell(
             onAddSubtask = { title -> viewModel.addSubtask(detailTask.id, title) },
             onEdit = { editingTaskId = detailTask.id; detailTaskId = null },
             onStartFocus = {
-                focusTask = detailTask
+                focusTaskId = detailTask.id
                 showFocusDialog = true
                 detailTaskId = null
             },
@@ -336,7 +336,7 @@ private fun AppShell(
             recentSessions = pomodoroSessions,
             onDismiss = {
                 showFocusDialog = false
-                focusTask = null
+                focusTaskId = null
             },
             onCompleteSession = { mode, mins ->
                 viewModel.logPomodoroSession(
@@ -585,11 +585,11 @@ private fun AppShell(
                                             onClearCompleted = viewModel::clearCompletedTasks,
                                             onOpenTask = { detailTaskId = it.id },
                                             onStartFocus = { task ->
-                                                focusTask = task
+                                                focusTaskId = task.id
                                                 showFocusDialog = true
                                             },
                                             onOpenPomodoro = {
-                                                focusTask = null
+                                                focusTaskId = null
                                                 showFocusDialog = true
                                             },
                                             onApplyTemplate = viewModel::applyTaskTemplate

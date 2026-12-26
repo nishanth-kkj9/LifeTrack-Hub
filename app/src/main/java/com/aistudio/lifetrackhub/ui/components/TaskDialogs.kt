@@ -488,7 +488,7 @@ fun TaskDetailDialog(
     onStartFocus: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var newSub by remember { mutableStateOf("") }
+    var newSub by rememberSaveable(task.id) { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier

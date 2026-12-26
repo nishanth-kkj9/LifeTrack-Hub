@@ -54,13 +54,13 @@ object SampleData {
             priority = "medium",
             tasks = listOf(
                 TaskTemplateTask(
-                    title = "Zero Out Digital Inboxes & Class Portals",
-                    description = "Archive emails, check assignments due this week, clear downloads.",
+                    title = "Zero out digital inboxes",
+                    description = "Archive emails, review upcoming deadlines, clear downloads.",
                     category = "personal",
                     priority = "medium",
                     estimatedMinutes = 30,
                     subtasks = listOf(
-                        "Check college portal / LMS announcements",
+                        "Review pending reminders and messages",
                         "Clear inbox to 0 unread messages",
                         "Organize files into folders"
                     ),
@@ -153,18 +153,18 @@ object SampleData {
         val tasks = listOf(
             TaskItem(
                 id = "task-1",
-                title = "Submit Calculus Assignment 4",
-                description = "Finish problems 12 through 20 on multivariable integration.",
-                category = "study",
+                title = "Prepare quarterly project summary",
+                description = "Compile milestones, metrics, and next steps into one document.",
+                category = "work",
                 priority = "high",
                 dueDate = DateUtils.offsetDateString(1),
                 dueTime = "18:00",
                 starred = true,
                 estimatedMinutes = 80,
                 subtasks = listOf(
-                    Subtask("st-1", "Review double integrals theorem", true, 20),
-                    Subtask("st-2", "Solve problems 12 to 16", false, 45),
-                    Subtask("st-3", "Typeset or scan solutions to PDF", false, 15)
+                    Subtask("st-1", "Gather key progress metrics", true, 20),
+                    Subtask("st-2", "Draft summary sections", false, 45),
+                    Subtask("st-3", "Export final PDF", false, 15)
                 ),
                 createdAt = now - 3_600_000L,
                 updatedAt = now - 3_600_000L
@@ -222,25 +222,25 @@ object SampleData {
         val transactions = listOf(
             TransactionItem(
                 id = "tx-1",
-                title = "Part-time Tutoring Stipend",
+                title = "Freelance project payout",
                 amount = 4500.0,
                 type = "income",
                 category = "Salary & Wages",
                 date = DateUtils.offsetDateString(-2),
                 paymentMethod = "Bank Transfer",
-                notes = "Bi-weekly calculus tutoring sessions payout",
+                notes = "Bi-weekly milestone payment",
                 createdAt = now - 2 * 86_400_000L,
                 updatedAt = now - 2 * 86_400_000L
             ),
             TransactionItem(
                 id = "tx-2",
-                title = "Monthly Textbooks & Lab Workbook",
+                title = "Reference books & stationery",
                 amount = 785.0,
                 type = "expense",
                 category = "Books & Supplies",
                 date = DateUtils.offsetDateString(-3),
                 paymentMethod = "Card",
-                notes = "Required lab manual for Chemistry",
+                notes = "Notebook and reading material",
                 createdAt = now - 3 * 86_400_000L,
                 updatedAt = now - 3 * 86_400_000L
             ),
@@ -264,7 +264,7 @@ object SampleData {
                 category = "Food & Dining",
                 date = today,
                 paymentMethod = "UPI",
-                notes = "Library study session fuel",
+                notes = "Afternoon focus break",
                 createdAt = now - 10_000_000L,
                 updatedAt = now - 10_000_000L
             )
