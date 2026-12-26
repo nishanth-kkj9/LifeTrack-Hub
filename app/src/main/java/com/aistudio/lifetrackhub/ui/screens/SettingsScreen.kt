@@ -1,9 +1,8 @@
 package com.aistudio.lifetrackhub.ui.screens
 
-import android.Manifest
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,11 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Logout
-import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,8 +29,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -36,18 +39,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aistudio.lifetrackhub.data.AppPreferences
-import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
-import com.aistudio.lifetrackhub.ui.components.SectionCard
+import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import com.aistudio.lifetrackhub.ui.components.signOutCompletely
 import com.aistudio.lifetrackhub.viewmodel.SyncState
 import kotlinx.coroutines.launch
@@ -64,8 +65,6 @@ fun SettingsScreen(
     onSetUse24Hour: (Boolean) -> Unit,
     onSetWeekStartsMonday: (Boolean) -> Unit,
     onSetThemeMode: (String) -> Unit,
-    onSetReminders: (Boolean) -> Unit,
-    onSendTestReminder: () -> Unit,
     exportJsonProvider: () -> String,
     exportTxCsvProvider: () -> String,
     exportTasksCsvProvider: () -> String,
@@ -74,22 +73,9 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showResetConfirm by remember { mutableStateOf(false) }
-    var showDeleteAccountDialog by remember { mutableStateOf(false) }
-    var deleteConfirmText by remember { mutableStateOf("") }
-    var permissionDeniedNote by remember { mutableStateOf(false) }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            permissionDeniedNote = false
-            onSetReminders(true)
-        } else {
-            permissionDeniedNote = true
-            onSetReminders(false)
-        }
-    }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
+    var showDeleteAccountDialog by rememberSaveable { mutableStateOf(false) }
+    var deleteConfirmText by rememberSaveable { mutableStateOf("") }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -129,25 +115,35 @@ fun SettingsScreen(
         }
     }
 
+    val colorScheme = MaterialTheme.colorScheme
+
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
             title = { Text("Reset all data?") },
-            text = { Text("This clears all tasks, transactions, habits, notes, and metrics synced to your account.") },
+            text = { Text("This clears all tasks, transactions, habits, notes, and check-ins synced to your account.") },
             confirmButton = {
                 Button(
-                    onClick = { onResetAll(); showResetConfirm = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    onClick = {
+                        onResetAll()
+                        showResetConfirm = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error)
                 ) { Text("Reset") }
             },
-            dismissButton = { TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            }
         )
     }
 
     if (showDeleteAccountDialog) {
         AlertDialog(
-            onDismissRequest = { showDeleteAccountDialog = false; deleteConfirmText = "" },
-            title = { Text("Delete cloud account data") },
+            onDismissRequest = {
+                showDeleteAccountDialog = false
+                deleteConfirmText = ""
+            },
+            title = { Text("Delete account data") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Type DELETE to permanently remove your cloud records and sign out.")
@@ -155,7 +151,10 @@ fun SettingsScreen(
                         value = deleteConfirmText,
                         onValueChange = { deleteConfirmText = it },
                         singleLine = true,
-                        label = { Text("Type DELETE") }
+                        label = { Text("Type DELETE") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("delete_account_confirm_input")
                     )
                 }
             },
@@ -169,174 +168,283 @@ fun SettingsScreen(
                         deleteConfirmText = ""
                     },
                     enabled = deleteConfirmText.trim() == "DELETE",
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete Permanently") }
+                    colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
+                    modifier = Modifier.testTag("delete_account_confirm_button")
+                ) { Text("Delete") }
             },
-            dismissButton = { TextButton(onClick = { showDeleteAccountDialog = false; deleteConfirmText = "" }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        deleteConfirmText = ""
+                    }
+                ) { Text("Cancel") }
+            }
         )
+    }
+
+    val syncStatusText = when (syncState) {
+        SyncState.Synced -> "Synced"
+        SyncState.Syncing -> "Syncing…"
+        SyncState.OfflinePending -> "Offline — pending sync"
+        is SyncState.Error -> syncState.message
     }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("settings_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
     ) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-
-        // Account & Sync
+        // Account
         item {
-            SectionCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Account & Cloud Sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(userName?.ifBlank { "Google Account" } ?: "Google Account", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    if (!userEmail.isNullOrBlank()) {
-                        Text(userEmail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    val statusText = when (syncState) {
-                        SyncState.Synced -> "Status: Synced with Firestore"
-                        SyncState.Syncing -> "Status: Syncing..."
-                        SyncState.OfflinePending -> "Status: Offline — queued for background sync"
-                        is SyncState.Error -> "Status: ${syncState.message}"
-                    }
-                    Text(statusText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onForceSync, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Outlined.CloudSync, contentDescription = null)
-                            Text("Sync Now", modifier = Modifier.padding(start = 6.dp))
-                        }
-                        OutlinedButton(
-                            onClick = { scope.launch { signOutCompletely(context) } },
-                            modifier = Modifier.weight(1f).testTag("sign_out_button")
-                        ) {
-                            Icon(Icons.Outlined.Logout, contentDescription = null)
-                            Text("Sign Out", modifier = Modifier.padding(start = 6.dp))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Appearance & Preferences
-        item {
-            SectionCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Preferences", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Theme", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (id, label) ->
-                            FilterChip(selected = preferences.themeMode == id, onClick = { onSetThemeMode(id) }, label = { Text(label) })
-                        }
-                    }
-                    HorizontalDivider()
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("24-hour time format")
-                        Switch(checked = preferences.use24HourTime, onCheckedChange = onSetUse24Hour)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Week starts on Monday")
-                        Switch(checked = preferences.weekStartsOnMonday, onCheckedChange = onSetWeekStartsMonday)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Daily reminders")
-                            Text(
-                                "Offline digest of due tasks & habits",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = preferences.taskRemindersEnabled,
-                            onCheckedChange = { wantEnabled ->
-                                if (wantEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    !LifeTrackReminderWorker.hasNotificationPermission(context)
-                                ) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    permissionDeniedNote = false
-                                    onSetReminders(wantEnabled)
-                                }
-                            },
-                            modifier = Modifier.testTag("reminders_toggle")
-                        )
-                    }
-                    if (permissionDeniedNote) {
+            SectionHeader(title = "Account")
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = userName?.ifBlank { "Google account" } ?: "Google account",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                },
+                supportingContent = userEmail?.takeIf { it.isNotBlank() }?.let { email ->
+                    {
                         Text(
-                            "Notification permission was denied. Enable it in Android App Settings to receive reminders.",
+                            text = email,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = colorScheme.onSurfaceVariant
                         )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                !LifeTrackReminderWorker.hasNotificationPermission(context)
-                            ) {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                onSendTestReminder()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("test_reminder_button")
-                    ) {
-                        Icon(Icons.Outlined.NotificationsActive, contentDescription = null)
-                        Text("Send Reminder Preview", modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-            }
+                },
+                leadingContent = {
+                    Icon(
+                        Icons.Outlined.AccountCircle,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            )
+            ListItem(
+                headlineContent = { Text("Sync now", style = MaterialTheme.typography.bodyLarge) },
+                supportingContent = {
+                    Text(
+                        text = syncStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (syncState is SyncState.Error) colorScheme.error else colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        Icons.Outlined.CloudSync,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onForceSync)
+                    .testTag("settings_sync_now")
+            )
+            ListItem(
+                headlineContent = { Text("Sign out", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(
+                        Icons.Outlined.Logout,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { scope.launch { signOutCompletely(context) } }
+                    .testTag("sign_out_button")
+            )
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
 
-        // Backup & Export
+        // Appearance
         item {
-            SectionCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Backup & Export", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { exportJsonLauncher.launch("lifetrack-backup.json") }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Outlined.Download, contentDescription = null)
-                            Text("JSON", modifier = Modifier.padding(start = 6.dp))
-                        }
-                        OutlinedButton(onClick = { importJsonLauncher.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Outlined.Upload, contentDescription = null)
-                            Text("Restore", modifier = Modifier.padding(start = 6.dp))
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { exportTxCsvLauncher.launch("lifetrack-transactions.csv") }, modifier = Modifier.weight(1f)) {
-                            Text("Finances CSV")
-                        }
-                        OutlinedButton(onClick = { exportTasksCsvLauncher.launch("lifetrack-tasks.csv") }, modifier = Modifier.weight(1f)) {
-                            Text("Tasks CSV")
-                        }
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(title = "Appearance")
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Theme",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (id, label) ->
+                        FilterChip(
+                            selected = preferences.themeMode == id,
+                            onClick = { onSetThemeMode(id) },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("theme_chip_$id")
+                        )
                     }
                 }
             }
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
 
-        // Data management & danger zone
+        // Calendar and time
         item {
-            SectionCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Data Management", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onLoadSample, modifier = Modifier.weight(1f)) { Text("Load Sample") }
-                        OutlinedButton(onClick = { showResetConfirm = true }, modifier = Modifier.weight(1f)) { Text("Reset Data") }
-                    }
-                    HorizontalDivider()
-                    OutlinedButton(
-                        onClick = { showDeleteAccountDialog = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.DeleteForever, contentDescription = null)
-                        Text("Delete Cloud Account Data", modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-            }
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(title = "Calendar and time")
+            ListItem(
+                headlineContent = { Text("24-hour time", style = MaterialTheme.typography.bodyLarge) },
+                trailingContent = {
+                    Switch(
+                        checked = preferences.use24HourTime,
+                        onCheckedChange = onSetUse24Hour,
+                        modifier = Modifier.testTag("settings_24h_switch")
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSetUse24Hour(!preferences.use24HourTime) }
+            )
+            ListItem(
+                headlineContent = { Text("Week starts on Monday", style = MaterialTheme.typography.bodyLarge) },
+                trailingContent = {
+                    Switch(
+                        checked = preferences.weekStartsOnMonday,
+                        onCheckedChange = onSetWeekStartsMonday,
+                        modifier = Modifier.testTag("settings_week_start_switch")
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSetWeekStartsMonday(!preferences.weekStartsOnMonday) }
+            )
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
 
-        item { Spacer(Modifier.height(72.dp)) }
+        // Data
+        item {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(title = "Data")
+            ListItem(
+                headlineContent = { Text("Back up to JSON", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(Icons.Outlined.Download, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { exportJsonLauncher.launch("lifetrack-backup.json") }
+                    .testTag("settings_backup_json")
+            )
+            ListItem(
+                headlineContent = { Text("Restore from JSON", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(Icons.Outlined.Upload, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { importJsonLauncher.launch(arrayOf("application/json", "*/*")) }
+                    .testTag("settings_restore_json")
+            )
+            ListItem(
+                headlineContent = { Text("Export transactions CSV", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(Icons.Outlined.TableChart, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { exportTxCsvLauncher.launch("lifetrack-transactions.csv") }
+                    .testTag("settings_export_tx_csv")
+            )
+            ListItem(
+                headlineContent = { Text("Export tasks CSV", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(Icons.Outlined.TableChart, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { exportTasksCsvLauncher.launch("lifetrack-tasks.csv") }
+                    .testTag("settings_export_tasks_csv")
+            )
+            ListItem(
+                headlineContent = { Text("Load sample data", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onLoadSample)
+                    .testTag("settings_load_sample")
+            )
+            ListItem(
+                headlineContent = { Text("Reset all data", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showResetConfirm = true }
+                    .testTag("settings_reset_data")
+            )
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        // Delete account
+        item {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(title = "Delete account")
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Delete cloud account data",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colorScheme.error
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = "Permanently removes your cloud records and signs you out.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        Icons.Outlined.DeleteForever,
+                        contentDescription = null,
+                        tint = colorScheme.error
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showDeleteAccountDialog = true }
+                    .testTag("settings_delete_account")
+            )
+        }
     }
 }

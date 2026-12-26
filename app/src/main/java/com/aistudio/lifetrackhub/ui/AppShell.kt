@@ -80,9 +80,9 @@ import com.aistudio.lifetrackhub.domain.SampleData
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AuthScreen
-import com.aistudio.lifetrackhub.ui.components.CommandPaletteDialog
 import com.aistudio.lifetrackhub.ui.components.DailyCheckinScreen
 import com.aistudio.lifetrackhub.ui.components.ErrorStateView
+import com.aistudio.lifetrackhub.ui.components.FullScreenSearch
 import com.aistudio.lifetrackhub.ui.components.HabitDetailScreen
 import com.aistudio.lifetrackhub.ui.components.HabitFormScreen
 import com.aistudio.lifetrackhub.ui.components.LoadingStateView
@@ -282,7 +282,7 @@ private fun AppShell(
         }
     }
 
-    var showCommandPalette by remember { mutableStateOf(false) }
+    var showCommandPalette by rememberSaveable { mutableStateOf(false) }
     var showQuickAddSheet by rememberSaveable { mutableStateOf(false) }
     var showAddTaskDialog by rememberSaveable { mutableStateOf(false) }
     var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -311,7 +311,7 @@ private fun AppShell(
     val isHabitDetailOpen = detailHabit != null
     val isNoteEditorOpen = showNoteEditor || editingNote != null
     val isCheckinOpen = editingCheckinDate != null
-    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen || isHabitFormOpen || isHabitDetailOpen || isNoteEditorOpen || isCheckinOpen
+    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen || isHabitFormOpen || isHabitDetailOpen || isNoteEditorOpen || isCheckinOpen || showCommandPalette
 
     if (detailTask != null && !isFullScreenFormOpen) {
         TaskDetailDialog(
@@ -363,14 +363,6 @@ private fun AppShell(
     Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
-
-        if (showCommandPalette && currentData != null) {
-            CommandPaletteDialog(
-                data = currentData,
-                onDismiss = { showCommandPalette = false },
-                onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) }
-            )
-        }
 
         val showBackButton = inSecondary && (
             !useRail || navController.previousBackStackEntry?.destination?.hasRoute<MoreRoute>() == true
@@ -683,8 +675,6 @@ private fun AppShell(
                                             onSetUse24Hour = viewModel::setUse24HourTime,
                                             onSetWeekStartsMonday = viewModel::setWeekStartsOnMonday,
                                             onSetThemeMode = viewModel::setThemeMode,
-                                            onSetReminders = viewModel::setTaskRemindersEnabled,
-                                            onSendTestReminder = viewModel::sendReminderDigestNow,
                                             exportJsonProvider = viewModel::exportBackupJson,
                                             exportTxCsvProvider = viewModel::exportTransactionsCsv,
                                             exportTasksCsvProvider = viewModel::exportTasksCsv,
@@ -791,6 +781,22 @@ private fun AppShell(
                 onDateSelected = { picked -> editingCheckinDate = picked },
                 onDismiss = { editingCheckinDate = null },
                 onSave = viewModel::upsertDailyMetric
+            )
+        }
+        if (showCommandPalette && currentData != null) {
+            FullScreenSearch(
+                data = currentData,
+                onDismiss = { showCommandPalette = false },
+                onOpenTask = { task -> detailTaskId = task.id },
+                onOpenHabit = { habit -> detailHabitId = habit.id },
+                onOpenNote = { note ->
+                    editingNoteId = note.id
+                    showNoteEditor = true
+                },
+                onOpenTransaction = { tx ->
+                    editingTxId = tx.id
+                    showTxForm = true
+                }
             )
         }
     }

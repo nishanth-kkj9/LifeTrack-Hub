@@ -70,7 +70,6 @@ import com.aistudio.lifetrackhub.data.local.PomodoroSessionEntity
 import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.NaturalLanguageTaskParser
 import com.aistudio.lifetrackhub.domain.TaskItem
-import com.aistudio.lifetrackhub.domain.UserAppData
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -750,101 +749,6 @@ fun PomodoroFocusDialog(
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun CommandPaletteDialog(
-    data: UserAppData,
-    onDismiss: () -> Unit,
-    onNavigate: (String) -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    val q = query.trim().lowercase(Locale.ROOT)
-    val matchingTasks = remember(data.tasks, q) {
-        data.tasks.filter { it.active && (q.isEmpty() || it.title.lowercase().contains(q)) }.take(5)
-    }
-    val matchingNotes = remember(data.notes, q) {
-        data.notes.filter { it.active && (q.isEmpty() || it.title.lowercase().contains(q) || it.content.lowercase().contains(q)) }.take(4)
-    }
-    val matchingHabits = remember(data.habits, q) {
-        data.habits.filter { it.active && (q.isEmpty() || it.name.lowercase().contains(q)) }.take(4)
-    }
-
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        placeholder = { Text("Search tasks, notes, habits...") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("command_palette_input")
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close search")
-                    }
-                }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (matchingTasks.isNotEmpty()) {
-                        item { Text("Tasks", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                        items(matchingTasks, key = { "t-${it.id}" }) { t ->
-                            Text(
-                                text = t.title,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onNavigate("tasks"); onDismiss() }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp)
-                            )
-                        }
-                        item { HorizontalDivider() }
-                    }
-                    if (matchingHabits.isNotEmpty()) {
-                        item { Text("Habits", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                        items(matchingHabits, key = { "h-${it.id}" }) { h ->
-                            Text(
-                                text = "${h.name} (${h.habitScore}% strength)",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onNavigate("habits"); onDismiss() }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp)
-                            )
-                        }
-                        item { HorizontalDivider() }
-                    }
-                    if (matchingNotes.isNotEmpty()) {
-                        item { Text("Notes", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary) }
-                        items(matchingNotes, key = { "n-${it.id}" }) { n ->
-                            Text(
-                                text = n.title,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onNavigate("notes"); onDismiss() }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp)
-                            )
                         }
                     }
                 }
