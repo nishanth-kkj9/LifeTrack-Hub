@@ -85,6 +85,7 @@ import com.aistudio.lifetrackhub.ui.components.PomodoroFocusDialog
 import com.aistudio.lifetrackhub.ui.components.QuickAddSheet
 import com.aistudio.lifetrackhub.ui.components.TaskDetailDialog
 import com.aistudio.lifetrackhub.ui.components.TaskFormScreen
+import com.aistudio.lifetrackhub.ui.components.TransactionFormScreen
 import com.aistudio.lifetrackhub.ui.screens.CalendarScreen
 import com.aistudio.lifetrackhub.ui.screens.FinancesScreen
 import com.aistudio.lifetrackhub.ui.screens.HabitsScreen
@@ -279,16 +280,21 @@ private fun AppShell(
     var showQuickAddSheet by rememberSaveable { mutableStateOf(false) }
     var showAddTaskDialog by rememberSaveable { mutableStateOf(false) }
     var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTxForm by rememberSaveable { mutableStateOf(false) }
+    var editingTxId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFocusDialog by rememberSaveable { mutableStateOf(false) }
     var focusTask by remember { mutableStateOf<TaskItem?>(null) }
 
     val currentData = (uiState as? UiState.Success)?.data
     val editingTask = currentData?.tasks?.firstOrNull { it.id == editingTaskId && it.active }
+    val editingTx = currentData?.transactions?.firstOrNull { it.id == editingTxId && it.active }
     val detailTask = currentData?.tasks?.firstOrNull { it.id == detailTaskId && it.active }
     val isTaskFormOpen = showAddTaskDialog || editingTask != null
+    val isTxFormOpen = showTxForm || editingTx != null
+    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen
 
-    if (detailTask != null && !isTaskFormOpen) {
+    if (detailTask != null && !isFullScreenFormOpen) {
         TaskDetailDialog(
             task = detailTask,
             use24Hour = preferences.use24HourTime,
@@ -463,23 +469,36 @@ private fun AppShell(
                     }
                 },
                 floatingActionButton = {
-                    if (currentData != null && !isTaskFormOpen && (currentDestItem.id == "today" || currentDestItem.id == "tasks")) {
+                    if (currentData != null && !isFullScreenFormOpen && currentDestItem.id in setOf("today", "tasks", "finances")) {
                         FloatingActionButton(
                             onClick = {
-                                if (currentDestItem.id == "tasks") {
-                                    editingTaskId = null
-                                    showAddTaskDialog = true
-                                } else {
-                                    showQuickAddSheet = true
+                                when (currentDestItem.id) {
+                                    "tasks" -> {
+                                        editingTaskId = null
+                                        showAddTaskDialog = true
+                                    }
+                                    "finances" -> {
+                                        editingTxId = null
+                                        showTxForm = true
+                                    }
+                                    else -> showQuickAddSheet = true
                                 }
                             },
                             modifier = Modifier.testTag(
-                                if (currentDestItem.id == "tasks") "add_task_fab" else "quick_add_fab"
+                                when (currentDestItem.id) {
+                                    "tasks" -> "add_task_fab"
+                                    "finances" -> "add_transaction_fab"
+                                    else -> "quick_add_fab"
+                                }
                             )
                         ) {
                             Icon(
                                 Icons.Rounded.Add,
-                                contentDescription = if (currentDestItem.id == "tasks") "New task" else "Quick add"
+                                contentDescription = when (currentDestItem.id) {
+                                    "tasks" -> "New task"
+                                    "finances" -> "Add expense"
+                                    else -> "Quick add"
+                                }
                             )
                         }
                     }
@@ -562,9 +581,14 @@ private fun AppShell(
                                             transactions = data.transactions,
                                             recurringTransactions = data.recurringTransactions,
                                             budget = data.budget,
-                                            lastPaymentMethod = preferences.lastPaymentMethod,
-                                            onAddTransaction = viewModel::addTransaction,
-                                            onUpdateTransaction = viewModel::updateTransaction,
+                                            onAddTransactionClick = {
+                                                editingTxId = null
+                                                showTxForm = true
+                                            },
+                                            onEditTransaction = { tx ->
+                                                editingTxId = tx.id
+                                                showTxForm = true
+                                            },
                                             onDeleteTransaction = viewModel::deleteTransaction,
                                             onAddRecurring = viewModel::addRecurringTransaction,
                                             onDeleteRecurring = viewModel::deleteRecurringTransaction,
@@ -647,6 +671,21 @@ private fun AppShell(
                     if (editingTask == null) viewModel.addTask(t) else viewModel.updateTask(t)
                     showAddTaskDialog = false
                     editingTaskId = null
+                }
+            )
+        }
+        if (isTxFormOpen) {
+            TransactionFormScreen(
+                initial = editingTx,
+                defaultPaymentMethod = preferences.lastPaymentMethod,
+                onDismiss = {
+                    showTxForm = false
+                    editingTxId = null
+                },
+                onSave = { tx ->
+                    if (editingTx == null) viewModel.addTransaction(tx) else viewModel.updateTransaction(tx)
+                    showTxForm = false
+                    editingTxId = null
                 }
             )
         }

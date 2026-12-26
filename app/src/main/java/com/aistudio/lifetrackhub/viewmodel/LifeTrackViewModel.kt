@@ -444,8 +444,12 @@ class LifeTrackViewModel(
     }
 
     fun deleteRecurringTransaction(id: String) {
+        val prev = currentData.recurringTransactions.firstOrNull { it.id == id } ?: return
         val now = System.currentTimeMillis()
         updateData { data -> data.copy(recurringTransactions = data.recurringTransactions.map { if (it.id == id) it.copy(deletedAt = now, updatedAt = now) else it }) }
+        _undoEvents.tryEmit(UndoEvent("Deleted \"${prev.title}\"") {
+            updateData { data -> data.copy(recurringTransactions = data.recurringTransactions.map { if (it.id == id) it.copy(deletedAt = null, updatedAt = System.currentTimeMillis()) else it }) }
+        })
     }
 
     fun updateBudget(budget: BudgetSettings) {
