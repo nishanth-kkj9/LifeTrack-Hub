@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aistudio.lifetrackhub.domain.DateUtils
+import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UserAppData
 import com.aistudio.lifetrackhub.ui.components.SectionCard
 import com.aistudio.lifetrackhub.ui.theme.Emerald500
@@ -51,7 +52,9 @@ import java.time.YearMonth
 fun CalendarScreen(
     data: UserAppData,
     weekStartsOnMonday: Boolean,
-    use24Hour: Boolean
+    use24Hour: Boolean,
+    onOpenTask: (TaskItem) -> Unit,
+    onNavigate: (String) -> Unit
 ) {
     val today = remember { LocalDate.now() }
     var displayMonth by remember { mutableStateOf(YearMonth.from(today)) }
@@ -73,11 +76,9 @@ fun CalendarScreen(
     val totalCells = ((leadingBlanks + daysInMonth + 6) / 7) * 7
 
     val tasksByDate = remember(data.tasks) { data.tasks.filter { it.active }.groupBy { it.dueDate } }
-    val examsByDate = remember(data.exams) { data.exams.filter { it.active }.groupBy { it.examDate } }
     val txsByDate = remember(data.transactions) { data.transactions.filter { it.active }.groupBy { it.date } }
 
     val selTasks = tasksByDate[selectedDate].orEmpty()
-    val selExams = examsByDate[selectedDate].orEmpty()
     val selTxs = txsByDate[selectedDate].orEmpty()
     val selHabits = data.habits.filter { it.active && it.completedDates.contains(selectedDate) }
 
@@ -132,7 +133,6 @@ fun CalendarScreen(
                                     val isSelected = dateStr == selectedDate
                                     val isToday = dateStr == today.toString()
                                     val hasTask = !tasksByDate[dateStr].isNullOrEmpty()
-                                    val hasExam = !examsByDate[dateStr].isNullOrEmpty()
                                     val hasTx = !txsByDate[dateStr].isNullOrEmpty()
                                     Box(
                                         modifier = Modifier
@@ -158,7 +158,6 @@ fun CalendarScreen(
                                             )
                                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 if (hasTask) Box(Modifier.size(4.dp).clip(CircleShape).background(if (isSelected) MaterialTheme.colorScheme.onPrimary else Indigo600))
-                                                if (hasExam) Box(Modifier.size(4.dp).clip(CircleShape).background(if (isSelected) MaterialTheme.colorScheme.onPrimary else Rose600))
                                                 if (hasTx) Box(Modifier.size(4.dp).clip(CircleShape).background(if (isSelected) MaterialTheme.colorScheme.onPrimary else Emerald500))
                                             }
                                         }
@@ -168,6 +167,15 @@ fun CalendarScreen(
                                 }
                             }
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LegendDot(Indigo600, "Task")
+                        LegendDot(Emerald500, "Transaction")
                     }
                 }
             }
@@ -181,36 +189,31 @@ fun CalendarScreen(
             )
         }
 
-        if (selTasks.isEmpty() && selExams.isEmpty() && selTxs.isEmpty() && selHabits.isEmpty()) {
+        if (selTasks.isEmpty() && selTxs.isEmpty() && selHabits.isEmpty()) {
             item {
                 SectionCard {
                     Text(
-                        "No tasks, exams, habits, or transactions recorded on this date.",
+                        "No tasks, habits, or transactions recorded on this date.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         } else {
-            if (selExams.isNotEmpty()) {
-                item {
-                    SectionCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Exams (${selExams.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Rose600)
-                            selExams.forEach { ex ->
-                                Text("${ex.courseCode} · ${ex.subject} at ${DateUtils.formatAppTime(ex.examTime, use24Hour)}")
-                            }
-                        }
-                    }
-                }
-            }
             if (selTasks.isNotEmpty()) {
                 item {
                     SectionCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Tasks (${selTasks.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Indigo600)
                             selTasks.forEach { t ->
-                                Text("${if (t.completed) "✓" else "•"} ${t.title}${t.dueTime?.let { " · ${DateUtils.formatAppTime(it, use24Hour)}" }.orEmpty()}")
+                                Text(
+                                    text = "${if (t.completed) "✓" else "•"} ${t.title}${t.dueTime?.let { " · ${DateUtils.formatAppTime(it, use24Hour)}" }.orEmpty()}",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onOpenTask(t) }
+                                        .padding(vertical = 8.dp, horizontal = 6.dp)
+                                )
                             }
                         }
                     }
@@ -218,7 +221,7 @@ fun CalendarScreen(
             }
             if (selHabits.isNotEmpty()) {
                 item {
-                    SectionCard {
+                    SectionCard(modifier = Modifier.clickable { onNavigate("habits") }) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Completed Habits (${selHabits.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Emerald500)
                             selHabits.forEach { h -> Text("✓ ${h.name}") }
@@ -228,7 +231,7 @@ fun CalendarScreen(
             }
             if (selTxs.isNotEmpty()) {
                 item {
-                    SectionCard {
+                    SectionCard(modifier = Modifier.clickable { onNavigate("finances") }) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Transactions (${selTxs.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             selTxs.forEach { tx ->
@@ -248,5 +251,13 @@ fun CalendarScreen(
         }
 
         item { Spacer(Modifier.height(72.dp)) }
+    }
+}
+
+@Composable
+private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

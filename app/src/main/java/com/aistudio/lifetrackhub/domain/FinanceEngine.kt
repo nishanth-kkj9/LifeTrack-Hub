@@ -101,6 +101,42 @@ object FinanceEngine {
         todayStr: String = DateUtils.todayString()
     ): MonthSummary = summarizeTransactions(transactions, todayStr, null)
 
+    fun summarizeDateRange(
+        transactions: List<TransactionItem>,
+        startDate: String,
+        endDate: String
+    ): MonthSummary {
+        var income = 0.0
+        var expense = 0.0
+        var count = 0
+        val byCat = linkedMapOf<String, Double>()
+
+        for (tx in transactions) {
+            if (!tx.active) continue
+            if (tx.date.isBlank() || tx.date < startDate || tx.date > endDate) continue
+            if (!tx.amount.isFinite()) continue
+
+            count++
+            if (tx.type == "income") {
+                income += tx.amount
+            } else if (tx.type == "expense") {
+                expense += tx.amount
+                val cat = tx.category.ifBlank { "Other" }
+                byCat[cat] = roundMoney((byCat[cat] ?: 0.0) + tx.amount)
+            }
+        }
+
+        val roundedIncome = roundMoney(income)
+        val roundedExpense = roundMoney(expense)
+        return MonthSummary(
+            income = roundedIncome,
+            expense = roundedExpense,
+            net = roundMoney(roundedIncome - roundedExpense),
+            expenseByCategory = byCat,
+            count = count
+        )
+    }
+
     private fun summarizeTransactions(
         transactions: List<TransactionItem>,
         todayStr: String,

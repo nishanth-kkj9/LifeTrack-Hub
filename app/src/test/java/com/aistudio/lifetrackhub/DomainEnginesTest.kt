@@ -9,95 +9,21 @@ import com.aistudio.lifetrackhub.domain.HabitItem
 import com.aistudio.lifetrackhub.domain.HabitScoringEngine
 import com.aistudio.lifetrackhub.domain.NaturalLanguageTaskParser
 import com.aistudio.lifetrackhub.domain.RecurringTransactionItem
+import com.aistudio.lifetrackhub.domain.ReminderDigestBuilder
+import com.aistudio.lifetrackhub.domain.TaskFilterSortEngine
+import com.aistudio.lifetrackhub.domain.TaskItem
+import com.aistudio.lifetrackhub.domain.TaskSortOption
 import com.aistudio.lifetrackhub.domain.TransactionItem
+import com.aistudio.lifetrackhub.domain.UserAppData
 import com.aistudio.lifetrackhub.domain.VacationPeriod
-import com.aistudio.lifetrackhub.domain.VtuEngine
-import com.aistudio.lifetrackhub.domain.VtuSemesterData
-import com.aistudio.lifetrackhub.domain.VtuSubjectRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
 
 class DomainEnginesTest {
-
-    // ---------- VtuEngine ----------
-
-    @Test
-    fun vtuSgpaCgpaAndPercentageExcludeFGradesFromCgpa() {
-        val subjects = listOf(
-            VtuSubjectRecord("1", "BCS301", "Maths", 4.0, cieMarks = 45, seeMarks = 45, gradePoint = 10, gradeLetter = "O"),
-            VtuSubjectRecord("2", "BCS302", "DDCO", 4.0, cieMarks = 40, seeMarks = 40, gradePoint = 9, gradeLetter = "A+"),
-            VtuSubjectRecord("3", "BCS303", "OS", 4.0, cieMarks = 20, seeMarks = 10, gradePoint = 0, gradeLetter = "F")
-        )
-        // SGPA includes failed course credits: (4*10 + 4*9 + 4*0) / 12 = 76 / 12 = 6.33
-        val (sgpa, totalCredits) = VtuEngine.calculateSgpa(subjects, "2022")
-        assertEquals(6.33, sgpa, 0.01)
-        assertEquals(12.0, totalCredits, 0.001)
-
-        // CGPA excludes F-grade courses: (4*10 + 4*9) / 8 = 76 / 8 = 9.5
-        val sem = VtuSemesterData(3, "2022", "CSE", subjects, sgpa, totalCredits)
-        val (cgpa, passedCredits, pct) = VtuEngine.calculateCumulativeCgpa(listOf(sem))
-        assertEquals(9.5, cgpa, 0.01)
-        assertEquals(8.0, passedCredits, 0.001)
-        assertEquals(87.5, pct, 0.01)
-        assertEquals("First Class with Distinction (FCD)", VtuEngine.degreeClassTitle(cgpa))
-    }
-
-    @Test
-    fun vtuUsnDecoderAndAttendanceReports() {
-        val decoded = VtuEngine.decodeUsn("1ms22cs084")
-        assertTrue(decoded.valid)
-        assertEquals("MS", decoded.collegeCode)
-        assertEquals("CS", decoded.branchCode)
-        assertEquals(2022, decoded.admissionYear)
-        assertEquals("2022", decoded.estimatedScheme)
-        assertEquals("084", decoded.rollNumber)
-
-        val invalid = VtuEngine.decodeUsn("BAD-USN")
-        assertFalse(invalid.valid)
-
-        val safe = VtuEngine.calculateAttendanceReport(attended = 90, total = 100, threshold = 85)
-        assertEquals("safe", safe.status)
-        assertEquals(5, safe.classesCanBunk)
-        assertEquals(0, safe.classesToAttend)
-
-        val warning = VtuEngine.calculateAttendanceReport(attended = 78, total = 100, threshold = 85)
-        assertEquals("warning", warning.status)
-        assertTrue(warning.reachable)
-        assertNotNull(warning.classesToAttend)
-        assertTrue((warning.classesToAttend ?: 0) > 0)
-
-        val danger = VtuEngine.calculateAttendanceReport(attended = 60, total = 100, threshold = 85)
-        assertEquals("danger", danger.status)
-    }
-
-    @Test
-    fun vtuSeeTargetsAndResultParser() {
-        val targets = VtuEngine.calculateSeeTargets(cieOutOf50 = 40, scheme = "2022")
-        assertTrue(targets.cieEligible)
-        assertEquals(18, targets.minSeeToPass)
-        val oTarget = targets.targets.first { it.grade == "O" }
-        assertTrue(oTarget.achievable)
-        assertEquals(50, oTarget.neededSee50)
-
-        val parsed = VtuEngine.parseVtuResultText(
-            """
-            USN: 1MS22CS084
-            Semester: 3
-            BCS301 Mathematics 44 42 P
-            BCSL305 Data Structures Lab 48 47 P
-            """.trimIndent(),
-            scheme = "2022"
-        )
-        assertEquals("1MS22CS084", parsed.extractedUsn)
-        assertEquals(3, parsed.extractedSem)
-        assertEquals(2, parsed.extractedSubjects.size)
-        assertEquals(1.5, parsed.extractedSubjects[1].credits, 0.001)
-    }
 
     // ---------- HabitScoringEngine ----------
 
@@ -216,5 +142,82 @@ class DomainEnginesTest {
         assertEquals(45, parsed.estimatedMinutes)
         assertEquals("weekly", parsed.recurring)
         assertTrue(parsed.tags.contains("study"))
+    }
+
+    // ---------- FinanceEngine.summarizeDateRange ----------
+
+    @Test
+    fun financeEngineSummarizesCustomDateRange() {
+        val txs = listOf(
+            TransactionItem(id = "r1", title = "Old Expense", amount = 400.0, type = "expense", category = "Shopping", date = "2026-12-01"),
+            TransactionItem(id = "r2", title = "Snacks", amount = 120.0, type = "expense", category = "Food & Dining", date = "2026-12-15"),
+            TransactionItem(id = "r3", title = "Stipend", amount = 2000.0, type = "income", category = "Allowance & Grants", date = "2026-12-18"),
+            TransactionItem(id = "r4", title = "Bus", amount = 80.0, type = "expense", category = "Transport", date = "2026-12-20"),
+            TransactionItem(id = "r5", title = "Future", amount = 999.0, type = "expense", category = "Bills & Utilities", date = "2026-12-25"),
+            TransactionItem(id = "r6", title = "Deleted", amount = 500.0, type = "expense", category = "Shopping", date = "2026-12-19", deletedAt = 10L)
+        )
+        val week = FinanceEngine.summarizeDateRange(txs, startDate = "2026-12-14", endDate = "2026-12-20")
+        assertEquals(2000.0, week.income, 0.01)
+        assertEquals(200.0, week.expense, 0.01)
+        assertEquals(1800.0, week.net, 0.01)
+        assertEquals(3, week.count)
+    }
+
+    // ---------- ReminderDigestBuilder ----------
+
+    @Test
+    fun reminderDigestBuilderHandlesCaughtUpAndActionableItems() {
+        val today = "2026-12-20"
+        val emptyDigest = ReminderDigestBuilder.build(UserAppData(), todayStr = today)
+        assertFalse(emptyDigest.hasActionableItems)
+        assertEquals("You're all caught up", emptyDigest.title)
+
+        val busy = UserAppData(
+            tasks = listOf(
+                TaskItem(id = "1", title = "Submit Lab", dueDate = "2026-12-19"),
+                TaskItem(id = "2", title = "Read Chapter", dueDate = today),
+                TaskItem(id = "3", title = "Done Task", dueDate = "2026-12-18", completed = true)
+            ),
+            habits = listOf(
+                HabitItem(id = "h1", name = "Workout", scheduleType = "daily", completedDates = emptyList(), createdAt = 1L)
+            )
+        )
+        val digest = ReminderDigestBuilder.build(busy, todayStr = today)
+        assertTrue(digest.hasActionableItems)
+        assertEquals("1 overdue task to review", digest.title)
+        assertTrue(digest.body.contains("1 overdue"))
+        assertTrue(digest.body.contains("1 due today"))
+        assertTrue(digest.body.contains("1 habit left"))
+    }
+
+    // ---------- TaskFilterSortEngine ----------
+
+    @Test
+    fun taskFilterSortEngineSearchesFiltersAndSortsDeterministically() {
+        val today = "2026-12-20"
+        val tasks = listOf(
+            TaskItem(id = "t1", title = "Oldest Low", priority = "low", category = "personal", dueDate = "2026-12-25", createdAt = 100L),
+            TaskItem(id = "t2", title = "Urgent Lab", priority = "urgent", category = "study", dueDate = "2026-12-22", tags = listOf("priority-tag"), createdAt = 200L),
+            TaskItem(id = "t3", title = "Overdue Bill", priority = "medium", category = "finance", dueDate = "2026-12-18", createdAt = 300L),
+            TaskItem(id = "t4", title = "Done Study", priority = "high", category = "study", dueDate = today, completed = true, createdAt = 400L)
+        )
+
+        val smart = TaskFilterSortEngine.filterAndSort(tasks, "active", TaskSortOption.SMART, todayStr = today)
+        assertEquals(listOf("t3", "t2", "t1"), smart.map { it.id })
+
+        val byPriority = TaskFilterSortEngine.filterAndSort(tasks, "active", TaskSortOption.PRIORITY, todayStr = today)
+        assertEquals(listOf("t2", "t3", "t1"), byPriority.map { it.id })
+
+        val byDue = TaskFilterSortEngine.filterAndSort(tasks, "active", TaskSortOption.DUE_DATE, todayStr = today)
+        assertEquals(listOf("t3", "t2", "t1"), byDue.map { it.id })
+
+        val byNewest = TaskFilterSortEngine.filterAndSort(tasks, "all", TaskSortOption.NEWEST, todayStr = today)
+        assertEquals(listOf("t4", "t3", "t2", "t1"), byNewest.map { it.id })
+
+        val searched = TaskFilterSortEngine.filterAndSort(tasks, "all", TaskSortOption.SMART, searchQuery = "priority-tag", todayStr = today)
+        assertEquals(listOf("t2"), searched.map { it.id })
+
+        val byCategory = TaskFilterSortEngine.filterAndSort(tasks, "all", TaskSortOption.SMART, categoryFilter = "study", todayStr = today)
+        assertEquals(listOf("t2", "t4"), byCategory.map { it.id })
     }
 }

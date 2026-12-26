@@ -8,17 +8,17 @@ import com.aistudio.lifetrackhub.data.LifeTrackRepository
 import com.aistudio.lifetrackhub.data.LocalPreferencesStore
 import com.aistudio.lifetrackhub.data.local.PomodoroSessionEntity
 import com.aistudio.lifetrackhub.data.local.RoomLocalDataSource
+import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
 import com.aistudio.lifetrackhub.data.sync.LifeTrackSyncWorker
 import com.aistudio.lifetrackhub.domain.BudgetSettings
 import com.aistudio.lifetrackhub.domain.DailyLifeMetric
 import com.aistudio.lifetrackhub.domain.DateUtils
-import com.aistudio.lifetrackhub.domain.ExamReminder
-import com.aistudio.lifetrackhub.domain.ExamTopic
 import com.aistudio.lifetrackhub.domain.FinanceEngine
 import com.aistudio.lifetrackhub.domain.HabitItem
 import com.aistudio.lifetrackhub.domain.HabitScoringEngine
 import com.aistudio.lifetrackhub.domain.QuickNote
 import com.aistudio.lifetrackhub.domain.RecurringTransactionItem
+import com.aistudio.lifetrackhub.domain.ReminderDigestBuilder
 import com.aistudio.lifetrackhub.domain.SampleData
 import com.aistudio.lifetrackhub.domain.Subtask
 import com.aistudio.lifetrackhub.domain.TaskItem
@@ -27,10 +27,6 @@ import com.aistudio.lifetrackhub.domain.TransactionItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.domain.UserAppData
 import com.aistudio.lifetrackhub.domain.VacationPeriod
-import com.aistudio.lifetrackhub.domain.VtuEngine
-import com.aistudio.lifetrackhub.domain.VtuProfile
-import com.aistudio.lifetrackhub.domain.VtuSemesterData
-import com.aistudio.lifetrackhub.domain.VtuSubjectRecord
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -260,7 +256,27 @@ class LifeTrackViewModel(
     fun setUse24HourTime(enabled: Boolean) = viewModelScope.launch { preferencesStore.setUse24HourTime(enabled) }
     fun setWeekStartsOnMonday(monday: Boolean) = viewModelScope.launch { preferencesStore.setWeekStartsOnMonday(monday) }
     fun setThemeMode(mode: String) = viewModelScope.launch { preferencesStore.setThemeMode(mode) }
-    fun setTaskRemindersEnabled(enabled: Boolean) = viewModelScope.launch { preferencesStore.setTaskRemindersEnabled(enabled) }
+    fun setTaskRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setTaskRemindersEnabled(enabled) }
+        if (enabled) {
+            LifeTrackReminderWorker.schedule(appContext)
+            _messageEvents.tryEmit("Daily offline reminders enabled")
+        } else {
+            LifeTrackReminderWorker.cancel(appContext)
+            _messageEvents.tryEmit("Daily reminders turned off")
+        }
+    }
+
+    fun sendReminderDigestNow() {
+        val digest = ReminderDigestBuilder.build(currentData)
+        val shown = LifeTrackReminderWorker.showDigestNotification(appContext, digest.title, digest.body)
+        if (shown) {
+            _messageEvents.tryEmit("Reminder preview sent")
+        } else {
+            _messageEvents.tryEmit("Enable notification permission to preview reminders")
+        }
+    }
+
     fun setLastPaymentMethod(method: String) = viewModelScope.launch { preferencesStore.setLastPaymentMethod(method) }
 
     // ---- Pomodoro Session History ----
@@ -361,6 +377,21 @@ class LifeTrackViewModel(
         })
     }
 
+    fun clearCompletedTasks() {
+        val completedIds = currentData.tasks.filter { it.active && it.completed }.map { it.id }.toSet()
+        if (completedIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        updateData { data ->
+            data.copy(tasks = data.tasks.map { if (it.id in completedIds) it.copy(deletedAt = now, updatedAt = now) else it })
+        }
+        _undoEvents.tryEmit(UndoEvent("Cleared ${completedIds.size} completed task${if (completedIds.size == 1) "" else "s"}") {
+            val restoreAt = System.currentTimeMillis()
+            updateData { data ->
+                data.copy(tasks = data.tasks.map { if (it.id in completedIds) it.copy(deletedAt = null, updatedAt = restoreAt) else it })
+            }
+        })
+    }
+
     fun applyTaskTemplate(template: TaskTemplate) {
         val now = System.currentTimeMillis()
         val newTasks = template.tasks.mapIndexed { idx, tt ->
@@ -420,55 +451,6 @@ class LifeTrackViewModel(
     fun updateBudget(budget: BudgetSettings) {
         updateData { it.copy(budget = budget) }
         _messageEvents.tryEmit("Budget settings saved")
-    }
-
-    // ---- Exams ----
-    fun addExam(exam: ExamReminder) {
-        val now = System.currentTimeMillis()
-        val stamped = exam.copy(id = exam.id.ifBlank { DateUtils.newId("exam") }, createdAt = now, updatedAt = now)
-        updateData { it.copy(exams = (it.exams + stamped).sortedBy { e -> e.examDate }) }
-    }
-
-    fun updateExam(exam: ExamReminder) {
-        val now = System.currentTimeMillis()
-        updateData { data -> data.copy(exams = data.exams.map { if (it.id == exam.id) exam.copy(updatedAt = now) else it }.sortedBy { it.examDate }) }
-    }
-
-    fun toggleExamTopic(examId: String, topicId: String) {
-        val now = System.currentTimeMillis()
-        updateData { data ->
-            data.copy(exams = data.exams.map { ex ->
-                if (ex.id == examId) ex.copy(topics = ex.topics.map { tp -> if (tp.id == topicId) tp.copy(completed = !tp.completed) else tp }, updatedAt = now)
-                else ex
-            })
-        }
-    }
-
-    fun addExamTopic(examId: String, title: String) {
-        if (title.isBlank()) return
-        val now = System.currentTimeMillis()
-        updateData { data ->
-            data.copy(exams = data.exams.map { ex ->
-                if (ex.id == examId) ex.copy(topics = ex.topics + ExamTopic(DateUtils.newId("top"), title.trim(), false), updatedAt = now)
-                else ex
-            })
-        }
-    }
-
-    fun cycleExamStatus(examId: String) {
-        val order = listOf("not_started", "studying", "reviewing", "ready")
-        val now = System.currentTimeMillis()
-        updateData { data ->
-            data.copy(exams = data.exams.map { ex ->
-                if (ex.id == examId) ex.copy(status = order[(order.indexOf(ex.status) + 1) % order.size], updatedAt = now)
-                else ex
-            })
-        }
-    }
-
-    fun deleteExam(examId: String) {
-        val now = System.currentTimeMillis()
-        updateData { data -> data.copy(exams = data.exams.map { if (it.id == examId) it.copy(deletedAt = now, updatedAt = now) else it }) }
     }
 
     // ---- Habits ----
@@ -596,77 +578,5 @@ class LifeTrackViewModel(
             data.copy(dailyMetrics = next.sortedByDescending { it.date })
         }
         _messageEvents.tryEmit("Daily check-in saved")
-    }
-
-    // ---- VTU Profile ----
-    fun updateVtuProfile(profile: VtuProfile) {
-        updateData { it.copy(vtuProfile = profile.copy(lastSyncedAt = System.currentTimeMillis())) }
-    }
-
-    fun updateVtuAttendance(semesterNumber: Int, subjectId: String, deltaAttended: Int, deltaTotal: Int) {
-        val profile = currentData.vtuProfile
-        val nextSems = profile.semesters.map { sem ->
-            if (sem.semesterNumber == semesterNumber) {
-                sem.copy(subjects = sem.subjects.map { sub ->
-                    if (sub.id == subjectId) {
-                        val newTotal = (sub.totalClasses + deltaTotal).coerceAtLeast(0)
-                        val newAttended = (sub.attendedClasses + deltaAttended).coerceIn(0, newTotal)
-                        sub.copy(attendedClasses = newAttended, totalClasses = newTotal)
-                    } else sub
-                })
-            } else sem
-        }
-        updateVtuProfile(profile.copy(semesters = nextSems))
-    }
-
-    fun addOrUpdateVtuSubject(semesterNumber: Int, subject: VtuSubjectRecord) {
-        val profile = currentData.vtuProfile
-        val exists = profile.semesters.any { it.semesterNumber == semesterNumber }
-        val nextSems = if (exists) {
-            profile.semesters.map { sem ->
-                if (sem.semesterNumber == semesterNumber) {
-                    val hasSub = sem.subjects.any { it.id == subject.id }
-                    val nextSubs = if (hasSub) sem.subjects.map { if (it.id == subject.id) subject else it } else sem.subjects + subject
-                    val (sgpa, credits) = VtuEngine.calculateSgpa(nextSubs, sem.scheme)
-                    sem.copy(subjects = nextSubs, sgpa = sgpa, totalCredits = credits)
-                } else sem
-            }
-        } else {
-            val (sgpa, credits) = VtuEngine.calculateSgpa(listOf(subject), profile.scheme)
-            (profile.semesters + VtuSemesterData(semesterNumber, profile.scheme, profile.branch, listOf(subject), sgpa, credits)).sortedBy { it.semesterNumber }
-        }
-        updateVtuProfile(profile.copy(semesters = nextSems))
-    }
-
-    fun deleteVtuSubject(semesterNumber: Int, subjectId: String) {
-        val profile = currentData.vtuProfile
-        val nextSems = profile.semesters.map { sem ->
-            if (sem.semesterNumber == semesterNumber) {
-                val nextSubs = sem.subjects.filterNot { it.id == subjectId }
-                val (sgpa, credits) = VtuEngine.calculateSgpa(nextSubs, sem.scheme)
-                sem.copy(subjects = nextSubs, sgpa = sgpa, totalCredits = credits)
-            } else sem
-        }
-        updateVtuProfile(profile.copy(semesters = nextSems))
-    }
-
-    fun importVtuSubjectsToSemester(semesterNumber: Int, subjects: List<VtuSubjectRecord>, studentName: String?, usn: String?) {
-        val profile = currentData.vtuProfile
-        val (sgpa, credits) = VtuEngine.calculateSgpa(subjects, profile.scheme)
-        val nextSems = if (profile.semesters.any { it.semesterNumber == semesterNumber }) {
-            profile.semesters.map { sem ->
-                if (sem.semesterNumber == semesterNumber) sem.copy(subjects = subjects, sgpa = sgpa, totalCredits = credits) else sem
-            }
-        } else {
-            (profile.semesters + VtuSemesterData(semesterNumber, profile.scheme, profile.branch, subjects, sgpa, credits)).sortedBy { it.semesterNumber }
-        }
-        updateVtuProfile(
-            profile.copy(
-                studentName = studentName?.takeIf { it.isNotBlank() } ?: profile.studentName,
-                usn = usn?.takeIf { it.isNotBlank() } ?: profile.usn,
-                semesters = nextSems
-            )
-        )
-        _messageEvents.tryEmit("Imported ${subjects.size} subjects to Semester $semesterNumber")
     }
 }

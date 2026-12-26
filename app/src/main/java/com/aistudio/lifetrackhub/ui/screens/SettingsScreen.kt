@@ -1,5 +1,7 @@
 package com.aistudio.lifetrackhub.ui.screens
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aistudio.lifetrackhub.data.AppPreferences
+import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
 import com.aistudio.lifetrackhub.ui.components.SectionCard
 import com.aistudio.lifetrackhub.ui.components.signOutCompletely
 import com.aistudio.lifetrackhub.viewmodel.SyncState
@@ -61,6 +65,7 @@ fun SettingsScreen(
     onSetWeekStartsMonday: (Boolean) -> Unit,
     onSetThemeMode: (String) -> Unit,
     onSetReminders: (Boolean) -> Unit,
+    onSendTestReminder: () -> Unit,
     exportJsonProvider: () -> String,
     exportTxCsvProvider: () -> String,
     exportTasksCsvProvider: () -> String,
@@ -72,6 +77,19 @@ fun SettingsScreen(
     var showResetConfirm by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var deleteConfirmText by remember { mutableStateOf("") }
+    var permissionDeniedNote by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            permissionDeniedNote = false
+            onSetReminders(true)
+        } else {
+            permissionDeniedNote = true
+            onSetReminders(false)
+        }
+    }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -115,7 +133,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
             title = { Text("Reset all data?") },
-            text = { Text("This clears all tasks, transactions, exams, habits, notes, and metrics synced to your account.") },
+            text = { Text("This clears all tasks, transactions, habits, notes, and metrics synced to your account.") },
             confirmButton = {
                 Button(
                     onClick = { onResetAll(); showResetConfirm = false },
@@ -221,8 +239,50 @@ fun SettingsScreen(
                         Switch(checked = preferences.weekStartsOnMonday, onCheckedChange = onSetWeekStartsMonday)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Task reminders")
-                        Switch(checked = preferences.taskRemindersEnabled, onCheckedChange = onSetReminders)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Daily reminders")
+                            Text(
+                                "Offline digest of due tasks & habits",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = preferences.taskRemindersEnabled,
+                            onCheckedChange = { wantEnabled ->
+                                if (wantEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !LifeTrackReminderWorker.hasNotificationPermission(context)
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    permissionDeniedNote = false
+                                    onSetReminders(wantEnabled)
+                                }
+                            },
+                            modifier = Modifier.testTag("reminders_toggle")
+                        )
+                    }
+                    if (permissionDeniedNote) {
+                        Text(
+                            "Notification permission was denied. Enable it in Android App Settings to receive reminders.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !LifeTrackReminderWorker.hasNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onSendTestReminder()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("test_reminder_button")
+                    ) {
+                        Icon(Icons.Outlined.NotificationsActive, contentDescription = null)
+                        Text("Send Reminder Preview", modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }

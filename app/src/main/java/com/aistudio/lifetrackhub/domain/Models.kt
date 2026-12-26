@@ -87,6 +87,7 @@ data class BudgetSettings(
     val rollover: Boolean = true
 )
 
+/** Unused legacy data kept to preserve saved Room, Firestore, and backup compatibility. */
 @Keep
 @Serializable
 data class ExamTopic(
@@ -95,6 +96,7 @@ data class ExamTopic(
     val completed: Boolean = false
 )
 
+/** Unused legacy data kept to preserve saved Room, Firestore, and backup compatibility. */
 @Keep
 @Serializable
 data class ExamReminder(
@@ -187,6 +189,7 @@ data class QuickNote(
     val active: Boolean get() = deletedAt == null
 }
 
+/** Unused legacy data kept to preserve saved Room, Firestore, and backup compatibility. */
 @Keep
 @Serializable
 data class VtuSubjectRecord(
@@ -202,6 +205,7 @@ data class VtuSubjectRecord(
     val totalClasses: Int = 0
 )
 
+/** Unused legacy data kept to preserve saved Room, Firestore, and backup compatibility. */
 @Keep
 @Serializable
 data class VtuSemesterData(
@@ -213,6 +217,7 @@ data class VtuSemesterData(
     val totalCredits: Double? = null
 )
 
+/** Unused legacy data kept to preserve saved Room, Firestore, and backup compatibility. */
 @Keep
 @Serializable
 data class VtuProfile(
@@ -242,10 +247,12 @@ data class UserAppData(
     val transactions: List<TransactionItem> = emptyList(),
     val recurringTransactions: List<RecurringTransactionItem> = emptyList(),
     val budget: BudgetSettings = BudgetSettings(),
+    /** Unused legacy data kept to preserve saved Room, Firestore, and backup compatibility. */
     val exams: List<ExamReminder> = emptyList(),
     val habits: List<HabitItem> = emptyList(),
     val notes: List<QuickNote> = emptyList(),
     val dailyMetrics: List<DailyLifeMetric> = emptyList(),
+    /** Unused legacy data kept to preserve saved Room, Firestore, and backup compatibility. */
     val vtuProfile: VtuProfile = VtuProfile(),
     val masterPlan: String = "",
     val lastUpdated: Long = 0L,

@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
@@ -76,6 +75,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
+import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AddEditTaskDialog
@@ -84,7 +84,6 @@ import com.aistudio.lifetrackhub.ui.components.CommandPaletteDialog
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
 import com.aistudio.lifetrackhub.ui.components.PomodoroFocusDialog
 import com.aistudio.lifetrackhub.ui.components.TaskDetailDialog
-import com.aistudio.lifetrackhub.ui.screens.AcademicsScreen
 import com.aistudio.lifetrackhub.ui.screens.CalendarScreen
 import com.aistudio.lifetrackhub.ui.screens.FinancesScreen
 import com.aistudio.lifetrackhub.ui.screens.HabitsScreen
@@ -105,7 +104,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object HomeRoute
 @Serializable data object TasksRoute
 @Serializable data object CalendarRoute
-@Serializable data object AcademicsRoute
 @Serializable data object FinancesRoute
 @Serializable data object HabitsRoute
 @Serializable data object NotesRoute
@@ -122,8 +120,7 @@ private data class NavDest(
 private val PRIMARY_DESTS = listOf(
     NavDest("today", "Today", Icons.Outlined.Today, HomeRoute),
     NavDest("tasks", "Tasks", Icons.Outlined.CheckCircle, TasksRoute),
-    NavDest("academics", "Academics", Icons.Outlined.School, AcademicsRoute),
-    NavDest("finances", "Finances", Icons.Outlined.AccountBalanceWallet, FinancesRoute)
+    NavDest("finances", "Money", Icons.Outlined.AccountBalanceWallet, FinancesRoute)
 )
 
 private val SECONDARY_DESTS = listOf(
@@ -139,7 +136,6 @@ private val ALL_DESTS = PRIMARY_DESTS + SECONDARY_DESTS
 private fun routeIdFromString(id: String): Any = when (id) {
     "tasks" -> TasksRoute
     "calendar" -> CalendarRoute
-    "academics" -> AcademicsRoute
     "finances" -> FinancesRoute
     "habits" -> HabitsRoute
     "notes" -> NotesRoute
@@ -212,7 +208,6 @@ private fun AppShell(
             HomeRoute -> currentDest?.hasRoute<HomeRoute>() == true
             TasksRoute -> currentDest?.hasRoute<TasksRoute>() == true
             CalendarRoute -> currentDest?.hasRoute<CalendarRoute>() == true
-            AcademicsRoute -> currentDest?.hasRoute<AcademicsRoute>() == true
             FinancesRoute -> currentDest?.hasRoute<FinancesRoute>() == true
             HabitsRoute -> currentDest?.hasRoute<HabitsRoute>() == true
             NotesRoute -> currentDest?.hasRoute<NotesRoute>() == true
@@ -260,6 +255,12 @@ private fun AppShell(
 
     val currentData = (uiState as? UiState.Success)?.data
     val detailTask = currentData?.tasks?.firstOrNull { it.id == detailTaskId && it.active }
+    val todayStr = DateUtils.todayString()
+    val pomodoroMinutesToday = remember(pomodoroSessions, todayStr) {
+        pomodoroSessions
+            .filter { it.mode == "work" && DateUtils.epochToLocalDateString(it.completedAt) == todayStr }
+            .sumOf { it.durationMinutes }
+    }
 
     if (showCommandPalette && currentData != null) {
         CommandPaletteDialog(
@@ -487,7 +488,13 @@ private fun AppShell(
                                             data = data,
                                             userName = user.displayName,
                                             use24Hour = preferences.use24HourTime,
+                                            pomodoroMinutesToday = pomodoroMinutesToday,
                                             onAddTask = viewModel::addTask,
+                                            onOpenNewTaskDialog = { showAddTaskDialog = true },
+                                            onOpenPomodoro = {
+                                                focusTask = null
+                                                showFocusDialog = true
+                                            },
                                             onToggleTask = viewModel::toggleTaskComplete,
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onOpenTask = { detailTaskId = it.id },
@@ -509,6 +516,7 @@ private fun AppShell(
                                             onToggleTask = viewModel::toggleTaskComplete,
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onUpdateTask = viewModel::updateTask,
+                                            onClearCompleted = viewModel::clearCompletedTasks,
                                             onOpenTask = { detailTaskId = it.id },
                                             onStartFocus = { task ->
                                                 focusTask = task
@@ -521,25 +529,9 @@ private fun AppShell(
                                         CalendarScreen(
                                             data = data,
                                             weekStartsOnMonday = preferences.weekStartsOnMonday,
-                                            use24Hour = preferences.use24HourTime
-                                        )
-                                    }
-                                    composable<AcademicsRoute> {
-                                        AcademicsScreen(
-                                            exams = data.exams,
-                                            vtuProfile = data.vtuProfile,
                                             use24Hour = preferences.use24HourTime,
-                                            onAddExam = viewModel::addExam,
-                                            onUpdateExam = viewModel::updateExam,
-                                            onToggleExamTopic = viewModel::toggleExamTopic,
-                                            onAddExamTopic = viewModel::addExamTopic,
-                                            onCycleExamStatus = viewModel::cycleExamStatus,
-                                            onDeleteExam = viewModel::deleteExam,
-                                            onUpdateVtuProfile = viewModel::updateVtuProfile,
-                                            onAddOrUpdateSubject = viewModel::addOrUpdateVtuSubject,
-                                            onDeleteSubject = viewModel::deleteVtuSubject,
-                                            onMarkAttendance = viewModel::updateVtuAttendance,
-                                            onImportSubjects = viewModel::importVtuSubjectsToSemester
+                                            onOpenTask = { detailTaskId = it.id },
+                                            onNavigate = { routeId -> navigateSingleTop(routeIdFromString(routeId)) }
                                         )
                                     }
                                     composable<FinancesRoute> {
@@ -580,6 +572,7 @@ private fun AppShell(
                                     composable<InsightsRoute> {
                                         InsightsScreen(
                                             data = data,
+                                            pomodoroSessions = pomodoroSessions,
                                             onUpsertMetric = viewModel::upsertDailyMetric
                                         )
                                     }
@@ -596,6 +589,7 @@ private fun AppShell(
                                             onSetWeekStartsMonday = viewModel::setWeekStartsOnMonday,
                                             onSetThemeMode = viewModel::setThemeMode,
                                             onSetReminders = viewModel::setTaskRemindersEnabled,
+                                            onSendTestReminder = viewModel::sendReminderDigestNow,
                                             exportJsonProvider = viewModel::exportBackupJson,
                                             exportTxCsvProvider = viewModel::exportTransactionsCsv,
                                             exportTasksCsvProvider = viewModel::exportTasksCsv,

@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LifeTrack Hub</string>
-    <string name="tagline">Tasks · Calendar · Academics · Habits</string>
+    <string name="tagline">Tasks · Calendar · Money · Habits</string>
     <string name="sign_in_google">Sign in with Google</string>
     <string name="sign_out">Sign out</string>
     <string name="nav_today">Today</string>
     <string name="nav_tasks">Tasks</string>
-    <string name="nav_academics">Academics</string>
     <string name="nav_more">More</string>
     <string name="nav_calendar">Calendar</string>
     <string name="nav_finances">Finances</string>
@@ -16,9 +15,8 @@
     <string name="nav_settings">Settings</string>
     <string name="cd_brand_logo">LifeTrack Hub Logo</string>
     <string name="cd_focus_timer">Start Pomodoro Focus Timer</string>
-    <string name="cd_global_search">Search tasks, notes, exams and syllabus</string>
+    <string name="cd_global_search">Search tasks, notes, and habits</string>
     <string name="cd_hero_banner">LifeTrack Hub productivity banner</string>
-    <string name="cd_academics_banner">Academics and VTU Sync banner</string>
     <string name="cd_close">Close</string>
     <string name="cd_add">Add</string>
     <string name="cd_delete">Delete</string>

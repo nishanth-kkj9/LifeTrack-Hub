@@ -47,6 +47,7 @@ data class RecurringTransactionEntity(
     val payloadJson: String
 )
 
+/** Unused legacy table kept to preserve saved Room database schema (version 1). */
 @Entity(tableName = "exams", primaryKeys = ["userId", "id"])
 data class ExamEntity(
     val userId: String,
@@ -90,6 +91,7 @@ data class DailyMetricEntity(
 data class UserMetadataEntity(
     val userId: String,
     val budgetJson: String,
+    /** Unused legacy column kept to preserve saved Room database schema (version 1). */
     val vtuProfileJson: String,
     val masterPlan: String,
     val lastUpdated: Long,

@@ -1,9 +1,11 @@
 package com.aistudio.lifetrackhub.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,8 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -97,14 +102,20 @@ fun FinancesScreen(
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var summaryPeriod by remember { mutableStateOf("month") } // month, week
     var typeFilter by remember { mutableStateOf("all") } // all, expense, income
     var categoryFilter by remember { mutableStateOf<String?>(null) }
 
     val today = DateUtils.todayString()
+    val weekStart = remember(today) { DateUtils.offsetDateString(-6) }
     val prevMonthKey = remember(selectedMonth) { DateUtils.shiftMonthKey(selectedMonth, -1) }
     val summary = remember(transactions, selectedMonth, today) {
         FinanceEngine.summarizeMonth(transactions, selectedMonth, today)
     }
+    val weeklySummary = remember(transactions, weekStart, today) {
+        FinanceEngine.summarizeDateRange(transactions, weekStart, today)
+    }
+    val displayedSummary = if (summaryPeriod == "week") weeklySummary else summary
     val prevSummary = remember(transactions, prevMonthKey, today) {
         FinanceEngine.summarizeMonth(transactions, prevMonthKey, today)
     }
@@ -210,12 +221,28 @@ fun FinancesScreen(
             }
         }
 
-        // Income / Expense / Net
+        // Summary period toggle + Income / Expense / Net
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SummaryPill("Income", DateUtils.formatCurrencyInr(summary.income), Emerald600, Modifier.weight(1f))
-                SummaryPill("Expense", DateUtils.formatCurrencyInr(summary.expense), Rose600, Modifier.weight(1f))
-                SummaryPill("Net", DateUtils.formatCurrencyInr(summary.net), if (summary.net >= 0) Teal700 else Rose600, Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = summaryPeriod == "month",
+                        onClick = { summaryPeriod = "month" },
+                        label = { Text("Month") },
+                        modifier = Modifier.testTag("finance_period_month")
+                    )
+                    FilterChip(
+                        selected = summaryPeriod == "week",
+                        onClick = { summaryPeriod = "week" },
+                        label = { Text("Last 7 Days") },
+                        modifier = Modifier.testTag("finance_period_week")
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SummaryPill("Income", DateUtils.formatCurrencyInr(displayedSummary.income), Emerald600, Modifier.weight(1f))
+                    SummaryPill("Expense", DateUtils.formatCurrencyInr(displayedSummary.expense), Rose600, Modifier.weight(1f))
+                    SummaryPill("Net", DateUtils.formatCurrencyInr(displayedSummary.net), if (displayedSummary.net >= 0) Teal700 else Rose600, Modifier.weight(1f))
+                }
             }
         }
 
@@ -260,12 +287,81 @@ fun FinancesScreen(
             }
         }
 
-        // Category breakdown bar chart using Compose Canvas
+        // Category breakdown donut + bar chart using Compose Canvas
         if (sortedCats.isNotEmpty()) {
             item {
                 SectionCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Spending by Category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        val totalSpent = sortedCats.sumOf { it.value }.coerceAtLeast(1.0)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(116.dp)) {
+                                Canvas(modifier = Modifier.size(116.dp)) {
+                                    val strokeWidth = 20.dp.toPx()
+                                    val diameter = size.minDimension - strokeWidth
+                                    val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+                                    val arcSize = Size(diameter, diameter)
+                                    var startAngle = -90f
+                                    sortedCats.take(6).forEachIndexed { idx, (_, amount) ->
+                                        val sweep = ((amount / totalSpent) * 360.0).toFloat().coerceAtLeast(2f)
+                                        drawArc(
+                                            color = chartColors[idx % chartColors.size],
+                                            startAngle = startAngle,
+                                            sweepAngle = (sweep - 2f).coerceAtLeast(1f),
+                                            useCenter = false,
+                                            topLeft = topLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                                        )
+                                        startAngle += sweep
+                                    }
+                                    val remainingAngle = (270f - startAngle).coerceAtLeast(0f)
+                                    if (remainingAngle > 1f) {
+                                        drawArc(
+                                            color = chartColors[6 % chartColors.size].copy(alpha = 0.65f),
+                                            startAngle = startAngle,
+                                            sweepAngle = remainingAngle,
+                                            useCenter = false,
+                                            topLeft = topLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                                        )
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        DateUtils.formatCurrencyInr(totalSpent),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                sortedCats.take(4).forEachIndexed { idx, (cat, amount) ->
+                                    val pct = ((amount / totalSpent) * 100.0).toInt()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(9.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(chartColors[idx % chartColors.size])
+                                        )
+                                        Text(cat, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), maxLines = 1)
+                                        Text("$pct%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+
                         val maxVal = sortedCats.maxOf { it.value }.coerceAtLeast(1.0)
                         sortedCats.take(6).forEachIndexed { idx, (cat, amount) ->
                             val color = chartColors[idx % chartColors.size]

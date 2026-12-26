@@ -17,16 +17,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +44,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aistudio.lifetrackhub.domain.DateUtils
+import com.aistudio.lifetrackhub.domain.TaskFilterSortEngine
 import com.aistudio.lifetrackhub.domain.TaskItem
+import com.aistudio.lifetrackhub.domain.TaskSortOption
+import com.aistudio.lifetrackhub.domain.TaskTemplate
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
 import com.aistudio.lifetrackhub.ui.components.QuickAddTaskBar
 import com.aistudio.lifetrackhub.ui.components.SectionCard
@@ -52,7 +61,6 @@ import com.aistudio.lifetrackhub.ui.theme.Indigo100
 import com.aistudio.lifetrackhub.ui.theme.Indigo700
 import com.aistudio.lifetrackhub.ui.theme.Rose100
 import com.aistudio.lifetrackhub.ui.theme.Rose700
-import com.aistudio.lifetrackhub.domain.TaskTemplate
 
 @Composable
 fun TasksScreen(
@@ -65,23 +73,31 @@ fun TasksScreen(
     onUpdateTask: (TaskItem) -> Unit,
     onOpenTask: (TaskItem) -> Unit,
     onStartFocus: (TaskItem) -> Unit,
-    onApplyTemplate: (TaskTemplate) -> Unit
+    onApplyTemplate: (TaskTemplate) -> Unit,
+    onClearCompleted: () -> Unit
 ) {
     var viewMode by remember { mutableStateOf("list") } // list, kanban, matrix, schedule
     var filterMode by remember { mutableStateOf("all") } // all, active, overdue, today, starred, done
+    var sortOption by remember { mutableStateOf(TaskSortOption.SMART) }
+    var categoryFilter by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     var showTemplates by remember { mutableStateOf(false) }
     val today = DateUtils.todayString()
 
     val activeTasks = remember(tasks) { tasks.filter { it.active } }
-    val filtered = remember(activeTasks, filterMode, today) {
-        when (filterMode) {
-            "active" -> activeTasks.filter { !it.completed }
-            "overdue" -> activeTasks.filter { DateUtils.isTaskOverdue(it) }
-            "today" -> activeTasks.filter { it.dueDate == today }
-            "starred" -> activeTasks.filter { it.starred }
-            "done" -> activeTasks.filter { it.completed }
-            else -> activeTasks
-        }.sortedWith(compareBy<TaskItem>({ it.completed }, { it.dueDate.ifBlank { "9999-99-99" } }))
+    val doneCount = activeTasks.count { it.completed }
+    val availableCategories = remember(activeTasks) {
+        activeTasks.map { it.category.lowercase() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val filtered = remember(activeTasks, filterMode, sortOption, categoryFilter, searchQuery, today) {
+        TaskFilterSortEngine.filterAndSort(
+            tasks = activeTasks,
+            filterMode = filterMode,
+            sortOption = sortOption,
+            categoryFilter = categoryFilter,
+            searchQuery = searchQuery,
+            todayStr = today
+        )
     }
 
     if (showTemplates) {
@@ -101,13 +117,13 @@ fun TasksScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Tasks", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("${activeTasks.count { !it.completed }} remaining · ${activeTasks.count { it.completed }} done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${activeTasks.count { !it.completed }} remaining · $doneCount done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { showTemplates = true }) {
-                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                    OutlinedButton(onClick = { showTemplates = true }, modifier = Modifier.testTag("task_templates_button")) {
+                        Icon(Icons.AutoMirrored.Outlined.LibraryBooks, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Templates")
                     }
@@ -121,6 +137,28 @@ fun TasksScreen(
         }
 
         item { QuickAddTaskBar(onAddParsed = onAddTask) }
+
+        // Search input
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                placeholder = { Text("Search tasks, tags, or descriptions...") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tasks_search_input")
+            )
+        }
 
         // View switcher
         item {
@@ -143,26 +181,76 @@ fun TasksScreen(
         item {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 listOf("all" to "All", "active" to "Active", "today" to "Today", "overdue" to "Overdue", "starred" to "Starred", "done" to "Done").forEach { (id, label) ->
                     FilterChip(
                         selected = filterMode == id,
                         onClick = { filterMode = id },
-                        label = { Text(label) }
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("tasks_filter_$id")
                     )
+                }
+                if (doneCount > 0) {
+                    TextButton(
+                        onClick = onClearCompleted,
+                        modifier = Modifier.testTag("clear_completed_tasks_button")
+                    ) {
+                        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Clear Done")
+                    }
+                }
+            }
+        }
+
+        // Sort + Category row
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Sort:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TaskSortOption.entries.forEach { opt ->
+                    FilterChip(
+                        selected = sortOption == opt,
+                        onClick = { sortOption = opt },
+                        label = { Text(opt.label) },
+                        modifier = Modifier.testTag("tasks_sort_${opt.id}")
+                    )
+                }
+                if (availableCategories.size > 1) {
+                    Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    availableCategories.forEach { cat ->
+                        FilterChip(
+                            selected = categoryFilter == cat,
+                            onClick = { categoryFilter = if (categoryFilter == cat) null else cat },
+                            label = { Text(cat.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
                 }
             }
         }
 
         if (filtered.isEmpty()) {
             item {
+                val hasActiveFilters = searchQuery.isNotBlank() || categoryFilter != null || filterMode != "all"
                 EmptyStatePanel(
                     icon = Icons.Outlined.CheckCircle,
                     title = "No tasks match this filter",
-                    description = "Try switching filters or add a new task with natural language above.",
-                    actionLabel = "Add Task",
-                    onAction = onOpenNewTaskDialog
+                    description = if (hasActiveFilters) "Clear your search or filters to view all tasks." else "Add your first task with natural language above.",
+                    actionLabel = if (hasActiveFilters) "Reset Filters" else "Add Task",
+                    onAction = {
+                        if (hasActiveFilters) {
+                            searchQuery = ""
+                            categoryFilter = null
+                            filterMode = "all"
+                        } else {
+                            onOpenNewTaskDialog()
+                        }
+                    }
                 )
             }
         } else {

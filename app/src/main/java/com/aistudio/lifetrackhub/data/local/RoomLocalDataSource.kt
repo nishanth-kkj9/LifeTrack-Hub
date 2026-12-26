@@ -9,7 +9,6 @@ import com.aistudio.lifetrackhub.domain.RecurringTransactionItem
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.TransactionItem
 import com.aistudio.lifetrackhub.domain.UserAppData
-import com.aistudio.lifetrackhub.domain.VtuEngine
 import com.aistudio.lifetrackhub.domain.VtuProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.encodeToString
@@ -33,7 +32,8 @@ class RoomLocalDataSource(private val dao: LifeTrackDao) {
         val notes = dao.getNotes(userId).mapNotNull { runCatching { json.decodeFromString<QuickNote>(it.payloadJson) }.getOrNull() }
         val metrics = dao.getDailyMetrics(userId).mapNotNull { runCatching { json.decodeFromString<DailyLifeMetric>(it.payloadJson) }.getOrNull() }
         val budget = runCatching { json.decodeFromString<BudgetSettings>(meta.budgetJson) }.getOrDefault(BudgetSettings())
-        val vtu = runCatching { json.decodeFromString<VtuProfile>(meta.vtuProfileJson) }.getOrDefault(VtuEngine.initialProfile())
+        // Legacy unused fields kept for schema, sync, and backup compatibility
+        val vtu = runCatching { json.decodeFromString<VtuProfile>(meta.vtuProfileJson) }.getOrDefault(VtuProfile())
 
         return UserAppData(
             tasks = tasks,

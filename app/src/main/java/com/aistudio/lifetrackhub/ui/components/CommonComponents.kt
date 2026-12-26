@@ -658,9 +658,6 @@ fun CommandPaletteDialog(
     val matchingNotes = remember(data.notes, q) {
         data.notes.filter { it.active && (q.isEmpty() || it.title.lowercase().contains(q) || it.content.lowercase().contains(q)) }.take(4)
     }
-    val matchingExams = remember(data.exams, q) {
-        data.exams.filter { it.active && (q.isEmpty() || it.subject.lowercase().contains(q) || it.courseCode.lowercase().contains(q)) }.take(4)
-    }
     val matchingHabits = remember(data.habits, q) {
         data.habits.filter { it.active && (q.isEmpty() || it.name.lowercase().contains(q)) }.take(4)
     }
@@ -679,7 +676,7 @@ fun CommandPaletteDialog(
                         value = query,
                         onValueChange = { query = it },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        placeholder = { Text("Search tasks, notes, exams, habits...") },
+                        placeholder = { Text("Search tasks, notes, habits...") },
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
@@ -704,20 +701,6 @@ fun CommandPaletteDialog(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { onNavigate("tasks"); onDismiss() }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp)
-                            )
-                        }
-                        item { HorizontalDivider() }
-                    }
-                    if (matchingExams.isNotEmpty()) {
-                        item { Text("Exams", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary) }
-                        items(matchingExams, key = { "e-${it.id}" }) { ex ->
-                            Text(
-                                text = "${ex.courseCode} · ${ex.subject}",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onNavigate("academics"); onDismiss() }
                                     .padding(horizontal = 10.dp, vertical = 12.dp)
                             )
                         }

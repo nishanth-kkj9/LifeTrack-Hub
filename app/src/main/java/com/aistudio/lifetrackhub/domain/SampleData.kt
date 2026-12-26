@@ -24,7 +24,7 @@ data class TaskTemplate(
 object SampleData {
     val DEFAULT_NOTE_CATEGORIES = listOf(
         NoteCategoryOption("Formulas", "Formulas & Math"),
-        NoteCategoryOption("Study", "Study & Exams"),
+        NoteCategoryOption("Study", "Study & Reading"),
         NoteCategoryOption("Ideas", "Ideas"),
         NoteCategoryOption("Checklist", "Checklist"),
         NoteCategoryOption("Finance", "Finance & Life"),
@@ -46,54 +46,6 @@ object SampleData {
     }
 
     val TASK_TEMPLATES = listOf(
-        TaskTemplate(
-            id = "exam-mastery-sprint",
-            name = "Academic Exam Prep Sprint",
-            description = "Structured 3-step preparation cycle for university midterms and finals.",
-            category = "study",
-            priority = "urgent",
-            tasks = listOf(
-                TaskTemplateTask(
-                    title = "Review Course Syllabus & Blueprint Weightage",
-                    description = "Map high-weightage modules, identify weak topics, and gather formula sheets.",
-                    category = "study",
-                    priority = "high",
-                    estimatedMinutes = 45,
-                    subtasks = listOf(
-                        "Highlight top 3 recurring module topics",
-                        "Consolidate handwritten formula cheat-sheet",
-                        "Bookmark tricky theorem proofs"
-                    ),
-                    tags = listOf("study", "examprep", "revision")
-                ),
-                TaskTemplateTask(
-                    title = "Solve Past 3 Years University Question Papers",
-                    description = "Timed practice on previous examination questions under test conditions.",
-                    category = "study",
-                    priority = "urgent",
-                    estimatedMinutes = 90,
-                    subtasks = listOf(
-                        "Attempt 2023 SEE question paper Section A & B",
-                        "Check marking scheme against self-solutions",
-                        "Redo missed numerical questions"
-                    ),
-                    tags = listOf("study", "pyq", "practice")
-                ),
-                TaskTemplateTask(
-                    title = "Conduct Final Mock Test & Fast Recap",
-                    description = "Rapid flashcard review and summary memory retrieval.",
-                    category = "study",
-                    priority = "high",
-                    estimatedMinutes = 60,
-                    subtasks = listOf(
-                        "Review all module 1-5 definitions",
-                        "Practice 2 complex derivation diagrams",
-                        "Pack exam hall essentials (calculator, ID card, admit pass)"
-                    ),
-                    tags = listOf("study", "mocktest")
-                )
-            )
-        ),
         TaskTemplate(
             id = "weekly-sunday-reset",
             name = "Weekly Productivity Reset",
@@ -191,7 +143,7 @@ object SampleData {
     )
 
     fun emptyData(): UserAppData = UserAppData(
-        vtuProfile = VtuEngine.initialProfile(),
+        vtuProfile = VtuProfile(),
         version = 1,
         lastUpdated = 0L
     )
@@ -235,15 +187,15 @@ object SampleData {
             ),
             TaskItem(
                 id = "task-3",
-                title = "Prepare flashcards for Biology midterm",
-                description = "Cellular respiration, photosynthesis cycle, and enzyme kinetics.",
+                title = "Organize reading notes & flashcards",
+                description = "Consolidate chapter highlights and review key takeaways.",
                 category = "study",
                 priority = "medium",
                 dueDate = DateUtils.offsetDateString(2),
                 estimatedMinutes = 60,
                 subtasks = listOf(
-                    Subtask("st-6", "Digest chapter 8 summary", true, 30),
-                    Subtask("st-7", "Generate 25 digital flashcards", false, 30)
+                    Subtask("st-6", "Summarize chapter highlights", true, 30),
+                    Subtask("st-7", "Create 20 review flashcards", false, 30)
                 ),
                 createdAt = now - 14_400_000L,
                 updatedAt = now - 14_400_000L
@@ -315,61 +267,6 @@ object SampleData {
                 notes = "Library study session fuel",
                 createdAt = now - 10_000_000L,
                 updatedAt = now - 10_000_000L
-            )
-        )
-
-        val exams = listOf(
-            ExamReminder(
-                id = "exam-1",
-                subject = "Data Structures & Algorithms",
-                courseCode = "BCS304",
-                examDate = DateUtils.offsetDateString(4),
-                examTime = "09:00",
-                roomOrVenue = "Hall B - Tech Center",
-                targetScore = "92% (O)",
-                status = "studying",
-                topics = listOf(
-                    ExamTopic("top-1", "Binary Search Trees & AVL rotations", true),
-                    ExamTopic("top-2", "Graph Traversals (BFS, DFS, Dijkstra)", true),
-                    ExamTopic("top-3", "Dynamic Programming (Knapsack, Memoization)", false),
-                    ExamTopic("top-4", "Hash Table Collisions & Time Complexity", false)
-                ),
-                createdAt = now - 86_400_000L,
-                updatedAt = now - 86_400_000L
-            ),
-            ExamReminder(
-                id = "exam-2",
-                subject = "Digital Design & Computer Organization",
-                courseCode = "BCS302",
-                examDate = DateUtils.offsetDateString(9),
-                examTime = "13:30",
-                roomOrVenue = "Science Annex 104",
-                targetScore = "88% (A+)",
-                status = "reviewing",
-                topics = listOf(
-                    ExamTopic("top-5", "Boolean Algebra & K-Map Reduction", true),
-                    ExamTopic("top-6", "Sequential Circuits & Flip-Flops", true),
-                    ExamTopic("top-7", "Pipelining & Memory Hierarchy", false)
-                ),
-                createdAt = now - 2 * 86_400_000L,
-                updatedAt = now - 2 * 86_400_000L
-            ),
-            ExamReminder(
-                id = "exam-3",
-                subject = "Operating Systems",
-                courseCode = "BCS303",
-                examDate = DateUtils.offsetDateString(14),
-                examTime = "11:00",
-                roomOrVenue = "Main Block Room 208",
-                targetScore = "90% (O)",
-                status = "not_started",
-                topics = listOf(
-                    ExamTopic("top-8", "CPU Scheduling Algorithms", false),
-                    ExamTopic("top-9", "Process Synchronization & Deadlocks", false),
-                    ExamTopic("top-10", "Paging & Virtual Memory", false)
-                ),
-                createdAt = now - 3 * 86_400_000L,
-                updatedAt = now - 3 * 86_400_000L
             )
         )
 
@@ -452,10 +349,9 @@ object SampleData {
             tasks = tasks,
             transactions = transactions,
             budget = BudgetSettings(monthlyBudget = 8000.0, savingsGoal = 2000.0),
-            exams = exams,
             habits = habits,
             notes = notes,
-            vtuProfile = VtuEngine.initialProfile(),
+            vtuProfile = VtuProfile(),
             lastUpdated = now,
             version = 1
         )

@@ -27,8 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -240,7 +240,7 @@ fun AuthScreen(
                             color = Color.White
                         )
                         Text(
-                            text = "Your calm, unified command center for VTU academics, tasks, habits & finances.",
+                            text = "Your calm, unified space for tasks, habits, notes & finances.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.88f)
                         )
@@ -250,7 +250,7 @@ fun AuthScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 AuthFeatureRow(Icons.Outlined.CheckCircle, "Tasks, Habits & Focus", "Priority queues, streaks, Pomodoro timer")
-                AuthFeatureRow(Icons.Outlined.School, "Academics & VTU Sync", "SGPA/CGPA, attendance & CBCS hub")
+                AuthFeatureRow(Icons.Outlined.Description, "Notes & Calendar", "Quick notes, checklists & daily schedule")
                 AuthFeatureRow(Icons.Outlined.AccountBalanceWallet, "Budgets & Expenses", "Category limits, rollover & recurring bills")
                 AuthFeatureRow(Icons.Outlined.Insights, "Daily Check-in & Insights", "Honest correlations from your own logs")
             }

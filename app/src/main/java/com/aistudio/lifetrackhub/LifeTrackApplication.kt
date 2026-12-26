@@ -5,6 +5,7 @@ import com.aistudio.lifetrackhub.data.LifeTrackRepository
 import com.aistudio.lifetrackhub.data.LocalPreferencesStore
 import com.aistudio.lifetrackhub.data.local.LifeTrackDatabase
 import com.aistudio.lifetrackhub.data.local.RoomLocalDataSource
+import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
 import com.aistudio.lifetrackhub.data.sync.LifeTrackSyncWorker
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -32,5 +33,6 @@ class LifeTrackApplication : Application() {
         repository = LifeTrackRepository(firestore, Firebase.auth)
         preferencesStore = LocalPreferencesStore(this)
         LifeTrackSyncWorker.schedulePeriodicSync(this)
+        LifeTrackReminderWorker.ensureChannel(this)
     }
 }

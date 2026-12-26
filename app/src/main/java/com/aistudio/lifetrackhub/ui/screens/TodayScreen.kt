@@ -19,14 +19,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -70,7 +76,10 @@ fun TodayScreen(
     data: UserAppData,
     userName: String?,
     use24Hour: Boolean,
+    pomodoroMinutesToday: Int,
     onAddTask: (TaskItem) -> Unit,
+    onOpenNewTaskDialog: () -> Unit,
+    onOpenPomodoro: () -> Unit,
     onToggleTask: (String) -> Unit,
     onToggleStar: (String) -> Unit,
     onOpenTask: (TaskItem) -> Unit,
@@ -104,13 +113,10 @@ fun TodayScreen(
         FinanceEngine.summarizeMonth(data.transactions, DateUtils.monthKey(today), today)
     }
     val budgetStatus = FinanceEngine.budgetStatus(monthSummary.expense, data.budget.monthlyBudget)
-    val upcomingExams = remember(data.exams, today) {
-        data.exams.filter { it.active && it.examDate >= today }.sortedBy { it.examDate }.take(3)
-    }
     val todayMetric = data.dailyMetrics.firstOrNull { it.active && it.date == today }
 
     val firstName = userName?.trim()?.substringBefore(" ").orEmpty().ifBlank { "there" }
-    val isEmptyAll = orderedTasks.isEmpty() && activeHabits.isEmpty() && data.transactions.none { it.active } && upcomingExams.isEmpty()
+    val isEmptyAll = orderedTasks.isEmpty() && activeHabits.isEmpty() && data.transactions.none { it.active }
 
     LazyColumn(
         modifier = Modifier
@@ -154,7 +160,7 @@ fun TodayScreen(
                         .padding(20.dp),
                     contentAlignment = Alignment.BottomStart
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = DateUtils.formatTodayFullHeader(),
                             style = MaterialTheme.typography.labelMedium,
@@ -166,11 +172,25 @@ fun TodayScreen(
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
+                        val totalTodayUnits = (doneTodayCount + habitsDoneToday)
+                        val targetTodayUnits = (orderedTasks.count { !it.completed && it.dueDate == today } + doneTodayCount + activeHabits.size)
+                        val dailyProgress = if (targetTodayUnits > 0) (totalTodayUnits.toFloat() / targetTodayUnits).coerceIn(0f, 1f) else 0f
                         Text(
-                            text = "$pendingCount active tasks · $habitsDoneToday/${activeHabits.size} habits done today",
+                            text = "$pendingCount open · $habitsDoneToday/${activeHabits.size} habits · ${pomodoroMinutesToday}m focus today",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.9f)
                         )
+                        if (targetTodayUnits > 0) {
+                            LinearProgressIndicator(
+                                progress = { dailyProgress },
+                                color = Emerald600,
+                                trackColor = Color.White.copy(alpha = 0.25f),
+                                modifier = Modifier
+                                    .fillMaxWidth(0.75f)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                            )
+                        }
                     }
                 }
             }
@@ -180,12 +200,48 @@ fun TodayScreen(
             QuickAddTaskBar(onAddParsed = onAddTask)
         }
 
+        // Quick Action Shortcuts
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssistChip(
+                    onClick = onOpenNewTaskDialog,
+                    label = { Text("New Task") },
+                    leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("today_quick_new_task")
+                )
+                AssistChip(
+                    onClick = onOpenPomodoro,
+                    label = { Text("Focus (${pomodoroMinutesToday}m)") },
+                    leadingIcon = { Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("today_quick_focus")
+                )
+                AssistChip(
+                    onClick = { onNavigate("finances") },
+                    label = { Text("Finances") },
+                    leadingIcon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                )
+                AssistChip(
+                    onClick = { onNavigate("calendar") },
+                    label = { Text("Calendar") },
+                    leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                )
+                AssistChip(
+                    onClick = { onNavigate("insights") },
+                    label = { Text("Check-in") },
+                    leadingIcon = { Icon(Icons.Outlined.Insights, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                )
+            }
+        }
+
         if (isEmptyAll) {
             item {
                 EmptyStatePanel(
                     icon = Icons.Outlined.CheckCircle,
                     title = "Welcome to LifeTrack Hub",
-                    description = "Start adding tasks above, or load sample student data to explore every view immediately.",
+                    description = "Start adding tasks above, or load sample data to explore every view immediately.",
                     actionLabel = "Load Sample Data",
                     onAction = onLoadSample
                 )
@@ -216,28 +272,15 @@ fun TodayScreen(
         }
 
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricStatTile(
-                    label = "Month Spend",
-                    value = DateUtils.formatCurrencyInr(monthSummary.expense),
-                    subtitle = if (data.budget.monthlyBudget > 0) "${budgetStatus.percent}% of budget" else "Set a budget",
-                    icon = Icons.Outlined.AccountBalanceWallet,
-                    tint = if (budgetStatus.over) Rose600 else Emerald600,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate("finances") }
-                )
-                MetricStatTile(
-                    label = "Next Exam",
-                    value = upcomingExams.firstOrNull()?.let { ex ->
-                        DateUtils.daysUntil(ex.examDate)?.let { if (it == 0L) "Today" else "${it}d" } ?: "Soon"
-                    } ?: "Clear",
-                    subtitle = upcomingExams.firstOrNull()?.courseCode ?: "No upcoming",
-                    icon = Icons.Outlined.School,
-                    tint = Indigo600,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate("academics") }
-                )
-            }
+            MetricStatTile(
+                label = "Month Spend",
+                value = DateUtils.formatCurrencyInr(monthSummary.expense),
+                subtitle = if (data.budget.monthlyBudget > 0) "${budgetStatus.percent}% of budget" else "Set a budget",
+                icon = Icons.Outlined.AccountBalanceWallet,
+                tint = if (budgetStatus.over) Rose600 else Emerald600,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onNavigate("finances") }
+            )
         }
 
         // Priority Task Queue
@@ -342,52 +385,6 @@ fun TodayScreen(
                                 .height(8.dp)
                                 .clip(RoundedCornerShape(999.dp))
                         )
-                    }
-                }
-            }
-        }
-
-        // Upcoming Exams
-        if (upcomingExams.isNotEmpty()) {
-            item {
-                SectionCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Upcoming Exams", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { onNavigate("academics") }) { Text("VTU Hub") }
-                        }
-                        upcomingExams.forEach { ex ->
-                            val days = DateUtils.daysUntil(ex.examDate) ?: 0L
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${ex.courseCode} · ${ex.subject}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        "${DateUtils.formatShortDate(ex.examDate)} · ${DateUtils.formatAppTime(ex.examTime, use24Hour)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (days <= 3) Rose600.copy(alpha = 0.14f) else Indigo600.copy(alpha = 0.12f)
-                                ) {
-                                    Text(
-                                        text = if (days == 0L) "Today" else "In ${days}d",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (days <= 3) Rose600 else Indigo600,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }

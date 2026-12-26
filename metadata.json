@@ -1,6 +1,6 @@
 {
   "name": "LifeTrack Hub",
-  "description": "All-in-one productivity tracker featuring the complete VTU Sync suite (Check: Class & University Rankings, Learn: 2022/2021 CBCS Syllabus & PYQs, Connect: Karnataka Tech Fests & Jobs), SGPA/CGPA calculator, and 85% attendance planner.",
+  "description": "Personal Android app for tasks, calendar, money, habits, notes, and daily insights backed by Google Sign-In and Cloud Firestore.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

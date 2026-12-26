@@ -173,7 +173,7 @@ fun NotesScreen(
                 EmptyStatePanel(
                     icon = Icons.Outlined.Description,
                     title = "No notes here",
-                    description = "Save formulas, exam summaries, checklists, or ideas.",
+                    description = "Save formulas, checklists, reading notes, or ideas.",
                     actionLabel = "Create Note",
                     onAction = { showCreate = true }
                 )
