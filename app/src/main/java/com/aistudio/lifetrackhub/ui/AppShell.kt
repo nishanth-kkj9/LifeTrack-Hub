@@ -28,7 +28,9 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,7 +74,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
-import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AddEditTaskDialog
@@ -81,6 +82,7 @@ import com.aistudio.lifetrackhub.ui.components.CommandPaletteDialog
 import com.aistudio.lifetrackhub.ui.components.ErrorStateView
 import com.aistudio.lifetrackhub.ui.components.LoadingStateView
 import com.aistudio.lifetrackhub.ui.components.PomodoroFocusDialog
+import com.aistudio.lifetrackhub.ui.components.QuickAddSheet
 import com.aistudio.lifetrackhub.ui.components.TaskDetailDialog
 import com.aistudio.lifetrackhub.ui.screens.CalendarScreen
 import com.aistudio.lifetrackhub.ui.screens.FinancesScreen
@@ -273,6 +275,7 @@ private fun AppShell(
     }
 
     var showCommandPalette by remember { mutableStateOf(false) }
+    var showQuickAddSheet by remember { mutableStateOf(false) }
     var showAddTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
     var detailTaskId by remember { mutableStateOf<String?>(null) }
@@ -281,12 +284,6 @@ private fun AppShell(
 
     val currentData = (uiState as? UiState.Success)?.data
     val detailTask = currentData?.tasks?.firstOrNull { it.id == detailTaskId && it.active }
-    val todayStr = DateUtils.todayString()
-    val pomodoroMinutesToday = remember(pomodoroSessions, todayStr) {
-        pomodoroSessions
-            .filter { it.mode == "work" && DateUtils.epochToLocalDateString(it.completedAt) == todayStr }
-            .sumOf { it.durationMinutes }
-    }
 
     if (showAddTaskDialog || editingTask != null) {
         AddEditTaskDialog(
@@ -332,6 +329,17 @@ private fun AppShell(
                 )
             },
             onDeleteSession = viewModel::deletePomodoroSession
+        )
+    }
+    if (showQuickAddSheet && currentData != null) {
+        QuickAddSheet(
+            lastPaymentMethod = preferences.lastPaymentMethod,
+            use24Hour = preferences.use24HourTime,
+            onDismiss = { showQuickAddSheet = false },
+            onAddTask = viewModel::addTask,
+            onAddTransaction = viewModel::addTransaction,
+            onAddHabit = viewModel::addHabit,
+            onAddNote = viewModel::addNote
         )
     }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -459,6 +467,16 @@ private fun AppShell(
                             }
                         }
                     }
+                },
+                floatingActionButton = {
+                    if (currentData != null && currentDestItem.id == "today") {
+                        FloatingActionButton(
+                            onClick = { showQuickAddSheet = true },
+                            modifier = Modifier.testTag("quick_add_fab")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Quick add")
+                        }
+                    }
                 }
             ) { innerPadding ->
                 Box(
@@ -491,20 +509,9 @@ private fun AppShell(
                                             data = data,
                                             userName = user.displayName,
                                             use24Hour = preferences.use24HourTime,
-                                            pomodoroMinutesToday = pomodoroMinutesToday,
-                                            onAddTask = viewModel::addTask,
-                                            onOpenNewTaskDialog = { showAddTaskDialog = true },
-                                            onOpenPomodoro = {
-                                                focusTask = null
-                                                showFocusDialog = true
-                                            },
                                             onToggleTask = viewModel::toggleTaskComplete,
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onOpenTask = { detailTaskId = it.id },
-                                            onStartFocus = { task ->
-                                                focusTask = task
-                                                showFocusDialog = true
-                                            },
                                             onToggleHabit = { viewModel.toggleHabitDate(it) },
                                             onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) },
                                             onLoadSample = viewModel::loadSampleData

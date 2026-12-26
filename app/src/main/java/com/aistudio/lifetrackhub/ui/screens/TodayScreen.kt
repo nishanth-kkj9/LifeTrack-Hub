@@ -1,43 +1,31 @@
 package com.aistudio.lifetrackhub.ui.screens
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,193 +33,85 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import com.aistudio.lifetrackhub.R
 import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.FinanceEngine
 import com.aistudio.lifetrackhub.domain.HabitScoringEngine
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UserAppData
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
-import com.aistudio.lifetrackhub.ui.components.MetricStatTile
-import com.aistudio.lifetrackhub.ui.components.QuickAddTaskBar
-import com.aistudio.lifetrackhub.ui.components.SectionCard
-import com.aistudio.lifetrackhub.ui.components.TaskRowCard
-import com.aistudio.lifetrackhub.ui.theme.Amber500
-import com.aistudio.lifetrackhub.ui.theme.Emerald600
-import com.aistudio.lifetrackhub.ui.theme.Indigo600
-import com.aistudio.lifetrackhub.ui.theme.Rose600
-import com.aistudio.lifetrackhub.ui.theme.Slate900
+import com.aistudio.lifetrackhub.ui.components.SectionHeader
+import com.aistudio.lifetrackhub.ui.components.TaskListRow
 
 @Composable
 fun TodayScreen(
     data: UserAppData,
     userName: String?,
     use24Hour: Boolean,
-    pomodoroMinutesToday: Int,
-    onAddTask: (TaskItem) -> Unit,
-    onOpenNewTaskDialog: () -> Unit,
-    onOpenPomodoro: () -> Unit,
     onToggleTask: (String) -> Unit,
     onToggleStar: (String) -> Unit,
     onOpenTask: (TaskItem) -> Unit,
-    onStartFocus: (TaskItem) -> Unit,
     onToggleHabit: (String) -> Unit,
     onNavigate: (String) -> Unit,
     onLoadSample: () -> Unit
 ) {
     val today = DateUtils.todayString()
-    val inPreview = LocalInspectionMode.current
 
-    val orderedTasks = remember(data.tasks, today) {
-        val active = data.tasks.filter { it.active }
+    val openTasks = remember(data.tasks, today) {
+        val active = data.tasks.filter { it.active && !it.completed }
         fun rank(t: TaskItem): Int = when {
-            t.completed -> 5
             DateUtils.isTaskOverdue(t) -> 0
-            t.priority == "urgent" -> 1
-            t.dueDate == today -> 2
+            t.dueDate == today -> 1
+            t.priority == "urgent" -> 2
             t.starred -> 3
             else -> 4
         }
-        active.sortedWith(compareBy<TaskItem>({ rank(it) }, { it.dueDate.ifBlank { "9999-99-99" } }))
+        active.sortedWith(
+            compareBy<TaskItem>(
+                { rank(it) },
+                { it.dueDate.ifBlank { "9999-99-99" } }
+            )
+        )
     }
 
-    val pendingCount = orderedTasks.count { !it.completed }
-    val doneTodayCount = orderedTasks.count { it.completed && it.completedAt?.let { ms -> DateUtils.epochToLocalDateString(ms) == today } == true }
     val activeHabits = remember(data.habits) { data.habits.filter { it.active } }
-    val habitsDoneToday = activeHabits.count { it.completedDates.contains(today) }
-
-    val monthSummary = remember(data.transactions) {
+    val monthSummary = remember(data.transactions, today) {
         FinanceEngine.summarizeMonth(data.transactions, DateUtils.monthKey(today), today)
     }
     val budgetStatus = FinanceEngine.budgetStatus(monthSummary.expense, data.budget.monthlyBudget)
-    val todayMetric = data.dailyMetrics.firstOrNull { it.active && it.date == today }
+    val todayMetric = remember(data.dailyMetrics, today) {
+        data.dailyMetrics.firstOrNull { it.active && it.date == today }
+    }
 
     val firstName = userName?.trim()?.substringBefore(" ").orEmpty().ifBlank { "there" }
-    val isEmptyAll = orderedTasks.isEmpty() && activeHabits.isEmpty() && data.transactions.none { it.active }
+    val isEmptyAll = data.tasks.none { it.active } && activeHabits.isEmpty() && data.transactions.none { it.active }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("today_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
     ) {
+        // 1. Date and short greeting as plain text
         item {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 7.2f)
-                    .clip(RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (inPreview) {
-                    Image(
-                        painter = painterResource(R.drawable.img_today_hero),
-                        contentDescription = "Today overview banner",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    AsyncImage(
-                        model = R.drawable.img_today_hero,
-                        contentDescription = "Today overview banner",
-                        contentScale = ContentScale.Crop,
-                        placeholder = painterResource(R.drawable.img_today_hero),
-                        error = painterResource(R.drawable.img_today_hero),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Slate900.copy(alpha = 0.88f), Slate900.copy(alpha = 0.40f))
-                            )
-                        )
-                        .padding(20.dp),
-                    contentAlignment = Alignment.BottomStart
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = DateUtils.formatTodayFullHeader(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                        Text(
-                            text = "${DateUtils.greetingForCurrentHour()}, $firstName",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        val totalTodayUnits = (doneTodayCount + habitsDoneToday)
-                        val targetTodayUnits = (orderedTasks.count { !it.completed && it.dueDate == today } + doneTodayCount + activeHabits.size)
-                        val dailyProgress = if (targetTodayUnits > 0) (totalTodayUnits.toFloat() / targetTodayUnits).coerceIn(0f, 1f) else 0f
-                        Text(
-                            text = "$pendingCount open · $habitsDoneToday/${activeHabits.size} habits · ${pomodoroMinutesToday}m focus today",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
-                        if (targetTodayUnits > 0) {
-                            LinearProgressIndicator(
-                                progress = { dailyProgress },
-                                color = Emerald600,
-                                trackColor = Color.White.copy(alpha = 0.25f),
-                                modifier = Modifier
-                                    .fillMaxWidth(0.75f)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            QuickAddTaskBar(onAddParsed = onAddTask)
-        }
-
-        // Quick Action Shortcuts
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AssistChip(
-                    onClick = onOpenNewTaskDialog,
-                    label = { Text("New Task") },
-                    leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("today_quick_new_task")
+                Text(
+                    text = DateUtils.formatTodayFullHeader(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                AssistChip(
-                    onClick = onOpenPomodoro,
-                    label = { Text("Focus (${pomodoroMinutesToday}m)") },
-                    leadingIcon = { Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("today_quick_focus")
-                )
-                AssistChip(
-                    onClick = { onNavigate("finances") },
-                    label = { Text("Finances") },
-                    leadingIcon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-                AssistChip(
-                    onClick = { onNavigate("calendar") },
-                    label = { Text("Calendar") },
-                    leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-                AssistChip(
-                    onClick = { onNavigate("insights") },
-                    label = { Text("Check-in") },
-                    leadingIcon = { Icon(Icons.Outlined.Insights, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                Text(
+                    text = "${DateUtils.greetingForCurrentHour()}, $firstName",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -240,184 +120,242 @@ fun TodayScreen(
             item {
                 EmptyStatePanel(
                     icon = Icons.Outlined.CheckCircle,
-                    title = "Welcome to LifeTrack Hub",
-                    description = "Start adding tasks above, or load sample data to explore every view immediately.",
-                    actionLabel = "Load Sample Data",
+                    title = "Nothing planned yet",
+                    description = "Tap + to add your first task, or load sample data to explore.",
+                    actionLabel = "Load sample data",
                     onAction = onLoadSample
                 )
             }
-        }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricStatTile(
-                    label = "Tasks",
-                    value = "$pendingCount open",
-                    subtitle = "$doneTodayCount done today",
-                    icon = Icons.Outlined.CheckCircle,
-                    tint = Indigo600,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate("tasks") }
-                )
-                MetricStatTile(
-                    label = "Habits",
-                    value = "$habitsDoneToday/${activeHabits.size}",
-                    subtitle = "Checked today",
-                    icon = Icons.Outlined.LocalFireDepartment,
-                    tint = Amber500,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate("habits") }
-                )
-            }
-        }
-
-        item {
-            MetricStatTile(
-                label = "Month Spend",
-                value = DateUtils.formatCurrencyInr(monthSummary.expense),
-                subtitle = if (data.budget.monthlyBudget > 0) "${budgetStatus.percent}% of budget" else "Set a budget",
-                icon = Icons.Outlined.AccountBalanceWallet,
-                tint = if (budgetStatus.over) Rose600 else Emerald600,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onNavigate("finances") }
-            )
-        }
-
-        // Priority Task Queue
-        if (orderedTasks.isNotEmpty()) {
+        } else {
+            // 2. Tasks: overdue and due today first, maximum 5, then "View all"
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Priority Queue", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { onNavigate("tasks") }) {
-                        Text("View all")
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
+                Spacer(Modifier.height(8.dp))
+                SectionHeader(title = "Tasks")
             }
-            items(orderedTasks.take(5), key = { it.id }) { task ->
-                TaskRowCard(
-                    task = task,
-                    use24Hour = use24Hour,
-                    onToggleComplete = { onToggleTask(task.id) },
-                    onToggleStar = { onToggleStar(task.id) },
-                    onClick = { onOpenTask(task) },
-                    onFocus = { onStartFocus(task) }
-                )
-            }
-        }
-
-        // Today Habits Quick Check-in
-        if (activeHabits.isNotEmpty()) {
-            item {
-                SectionCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Today's Habits", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { onNavigate("habits") }) { Text("Manage") }
-                        }
-                        activeHabits.take(4).forEach { habit ->
-                            val done = habit.completedDates.contains(today)
-                            val analysis = HabitScoringEngine.analyze(habit, today)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onToggleHabit(habit.id) }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(onClick = { onToggleHabit(habit.id) }) {
-                                    Icon(
-                                        if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                        contentDescription = "Toggle ${habit.name}",
-                                        tint = if (done) Emerald600 else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(habit.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        "${analysis.currentStreak}d streak · ${analysis.strengthScore}% strength",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Budget snapshot bar
-        if (data.budget.monthlyBudget > 0) {
-            item {
-                SectionCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Monthly Budget", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            if (openTasks.isEmpty()) {
+                item {
+                    ListItem(
+                        headlineContent = {
                             Text(
-                                "${DateUtils.formatCurrencyInr(monthSummary.expense)} / ${DateUtils.formatCurrencyInr(data.budget.monthlyBudget)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (budgetStatus.over) Rose600 else MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "All caught up",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                        LinearProgressIndicator(
-                            progress = { (budgetStatus.percent / 100f).coerceIn(0f, 1f) },
-                            color = when {
-                                budgetStatus.over -> Rose600
-                                budgetStatus.percent >= 70 -> Amber500
-                                else -> Emerald600
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                        )
-                    }
+                        },
+                        supportingContent = {
+                            Text(
+                                text = "No open tasks remaining.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigate("tasks") }
+                    )
+                }
+            } else {
+                items(openTasks.take(5), key = { "task_${it.id}" }) { task ->
+                    TaskListRow(
+                        task = task,
+                        use24Hour = use24Hour,
+                        onToggleComplete = { onToggleTask(task.id) },
+                        onToggleStar = { onToggleStar(task.id) },
+                        onClick = { onOpenTask(task) }
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(start = 56.dp, end = 16.dp)
+                    )
                 }
             }
-        }
-
-        // Daily check-in summary pill
-        item {
-            SectionCard {
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onNavigate("insights") },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.Start
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    TextButton(
+                        onClick = { onNavigate("tasks") },
+                        modifier = Modifier.testTag("today_view_all_tasks_button")
+                    ) {
+                        Text("View all")
+                    }
+                }
+            }
+
+            // 3. Habits: one tap to check in
+            if (activeHabits.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    SectionHeader(
+                        title = "Habits",
+                        actionLabel = "View all",
+                        onAction = { onNavigate("habits") }
+                    )
+                }
+                items(activeHabits, key = { "habit_${it.id}" }) { habit ->
+                    val done = habit.completedDates.contains(today)
+                    val analysis = remember(habit, today) { HabitScoringEngine.analyze(habit, today) }
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = habit.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+                                color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = "${analysis.currentStreak} day streak",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = if (done) "Completed ${habit.name}" else "Complete ${habit.name}",
+                                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggleHabit(habit.id) }
+                            .testTag("today_habit_row_${habit.id}")
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(start = 56.dp, end = 16.dp)
+                    )
+                }
+            }
+
+            // 4. Money: one row showing this month's spending against budget
+            item {
+                Spacer(Modifier.height(12.dp))
+                SectionHeader(title = "Money")
+                val hasBudget = data.budget.monthlyBudget > 0.0
+                val moneyHeadline = if (hasBudget) {
+                    "${DateUtils.formatCurrencyInr(monthSummary.expense)} of ${DateUtils.formatCurrencyInr(data.budget.monthlyBudget)}"
+                } else {
+                    "${DateUtils.formatCurrencyInr(monthSummary.expense)} spent this month"
+                }
+                ListItem(
+                    headlineContent = {
                         Text(
-                            if (todayMetric == null) "Log your daily check-in" else "Today's Check-in Saved",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            text = moneyHeadline,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+                    },
+                    supportingContent = {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            if (hasBudget) {
+                                LinearProgressIndicator(
+                                    progress = { (budgetStatus.percent / 100f).coerceIn(0f, 1f) },
+                                    color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                )
+                                Text(
+                                    text = if (budgetStatus.over) {
+                                        "Over budget by ${DateUtils.formatCurrencyInr(monthSummary.expense - data.budget.monthlyBudget)}"
+                                    } else {
+                                        "${budgetStatus.percent}% of monthly budget"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    text = "Tap to set a monthly budget",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigate("finances") }
+                        .testTag("today_money_row")
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(start = 56.dp, end = 16.dp)
+                )
+            }
+
+            // 5. Daily check-in: one row
+            item {
+                Spacer(Modifier.height(12.dp))
+                SectionHeader(title = "Daily check-in")
+                ListItem(
+                    headlineContent = {
                         Text(
-                            if (todayMetric == null) "Track sleep, mood, energy, water & focus hours."
-                            else "Sleep: ${todayMetric.sleepHours ?: "-"}h · Mood: ${todayMetric.moodLevel ?: "-"}/5 · Energy: ${todayMetric.energyLevel ?: "-"}/5",
+                            text = if (todayMetric == null) "Log today's check-in" else "Check-in saved",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = if (todayMetric == null) {
+                                "Sleep, mood, energy, water, and focus"
+                            } else {
+                                "Sleep ${todayMetric.sleepHours ?: "-"}h · Mood ${todayMetric.moodLevel ?: "-"}/5 · Energy ${todayMetric.energyLevel ?: "-"}/5"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open Insights")
-                }
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.Insights,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigate("insights") }
+                        .testTag("today_checkin_row")
+                )
             }
         }
-
-        item { Spacer(Modifier.height(72.dp)) }
     }
 }
