@@ -2,7 +2,49 @@ package com.aistudio.lifetrackhub.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core brand palette faithful to LifeTrack Hub's slate + emerald + indigo visual identity
+// Fallback teal theme palette used on Android 11 and older (Android 12+ uses wallpaper colors)
+val Teal900 = Color(0xFF042F2E)
+val Teal800 = Color(0xFF115E59)
+val Teal700 = Color(0xFF0F766E)
+val Teal600 = Color(0xFF0D9488)
+val Teal400 = Color(0xFF2DD4BF)
+val Teal300 = Color(0xFF5EEAD4)
+val Teal200 = Color(0xFF99F6E4)
+val Teal100 = Color(0xFFCCFBF1)
+val Teal50 = Color(0xFFF0FDFA)
+
+// Neutral tonal surfaces for fallback light and dark schemes
+val LightBackground = Color(0xFFF8FAFA)
+val LightSurfaceContainerLow = Color(0xFFF2F6F6)
+val LightSurfaceContainer = Color(0xFFECF1F1)
+val LightSurfaceContainerHigh = Color(0xFFE6ECEC)
+val LightSurfaceContainerHighest = Color(0xFFDFE6E6)
+val LightOnSurface = Color(0xFF141D1D)
+val LightOnSurfaceVariant = Color(0xFF425252)
+val LightOutline = Color(0xFF6E8080)
+val LightOutlineVariant = Color(0xFFC7D3D3)
+
+val DarkBackground = Color(0xFF0D1414)
+val DarkSurface = Color(0xFF111919)
+val DarkSurfaceContainerLow = Color(0xFF161F1F)
+val DarkSurfaceContainer = Color(0xFF1B2525)
+val DarkSurfaceContainerHigh = Color(0xFF243030)
+val DarkSurfaceContainerHighest = Color(0xFF2E3B3B)
+val DarkOnSurface = Color(0xFFE0E8E8)
+val DarkOnSurfaceVariant = Color(0xFFA6B8B8)
+val DarkOutline = Color(0xFF728585)
+val DarkOutlineVariant = Color(0xFF344444)
+
+// Error tokens with accessible contrast in both light and dark themes
+val ErrorLight = Color(0xFFBA1A1A)
+val ErrorContainerLight = Color(0xFFFFDAD6)
+val OnErrorContainerLight = Color(0xFF410002)
+val ErrorDark = Color(0xFFFFB4AB)
+val OnErrorDark = Color(0xFF690005)
+val ErrorContainerDark = Color(0xFF93000A)
+val OnErrorContainerDark = Color(0xFFFFDAD6)
+
+// Legacy chart/screen tokens kept until Phases 4-9 migrate individual screens to MaterialTheme.colorScheme
 val Slate950 = Color(0xFF020617)
 val Slate900 = Color(0xFF0F172A)
 val Slate800 = Color(0xFF1E293B)
@@ -21,10 +63,6 @@ val Emerald500 = Color(0xFF10B981)
 val Emerald400 = Color(0xFF34D399)
 val Emerald100 = Color(0xFFD1FAE5)
 val Emerald50 = Color(0xFFECFDF5)
-
-val Teal700 = Color(0xFF0F766E)
-val Teal400 = Color(0xFF2DD4BF)
-val Teal100 = Color(0xFFCCFBF1)
 
 val Indigo700 = Color(0xFF4338CA)
 val Indigo600 = Color(0xFF4F46E5)

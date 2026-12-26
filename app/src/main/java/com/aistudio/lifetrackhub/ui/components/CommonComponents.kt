@@ -1,7 +1,6 @@
 package com.aistudio.lifetrackhub.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Add
@@ -39,6 +39,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,7 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,31 +71,48 @@ import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.NaturalLanguageTaskParser
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UserAppData
-import com.aistudio.lifetrackhub.ui.theme.Amber100
-import com.aistudio.lifetrackhub.ui.theme.Amber500
-import com.aistudio.lifetrackhub.ui.theme.Amber700
-import com.aistudio.lifetrackhub.ui.theme.Emerald100
-import com.aistudio.lifetrackhub.ui.theme.Emerald700
-import com.aistudio.lifetrackhub.ui.theme.Indigo100
-import com.aistudio.lifetrackhub.ui.theme.Indigo700
-import com.aistudio.lifetrackhub.ui.theme.Rose100
-import com.aistudio.lifetrackhub.ui.theme.Rose700
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable () -> Unit
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Box(modifier = Modifier.padding(16.dp)) {
@@ -114,13 +133,12 @@ fun MetricStatTile(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(MaterialTheme.shapes.large)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -128,7 +146,7 @@ fun MetricStatTile(
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CircleShape)
                         .background(tint.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -145,7 +163,6 @@ fun MetricStatTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -166,10 +183,10 @@ fun MetricStatTile(
 @Composable
 fun PriorityBadge(priority: String, modifier: Modifier = Modifier) {
     val (bg, fg, label) = when (priority.lowercase(Locale.ROOT)) {
-        "urgent" -> Triple(Rose100, Rose700, "Urgent")
-        "high" -> Triple(Amber100, Amber700, "High")
-        "low" -> Triple(Emerald100, Emerald700, "Low")
-        else -> Triple(Indigo100, Indigo700, "Medium")
+        "urgent" -> Triple(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, "Urgent")
+        "high" -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, "High")
+        "low" -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, "Low")
+        else -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, "Medium")
     }
     Surface(
         modifier = modifier,
@@ -180,8 +197,78 @@ fun PriorityBadge(priority: String, modifier: Modifier = Modifier) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = fg,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
+    }
+}
+
+@Composable
+fun LoadingStateView(
+    message: String = "Loading…",
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CircularProgressIndicator()
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun ErrorStateView(
+    message: String,
+    modifier: Modifier = Modifier,
+    title: String = "Something went wrong",
+    retryLabel: String = "Try again",
+    onRetry: (() -> Unit)? = null
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.errorContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (onRetry != null) {
+            Button(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) {
+                Text(retryLabel)
+            }
+        }
     }
 }
 
@@ -194,41 +281,144 @@ fun EmptyStatePanel(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    SectionCard(modifier = modifier) {
-        Column(
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(24.dp)
             )
-            if (actionLabel != null && onAction != null) {
-                Button(onClick = onAction, modifier = Modifier.padding(top = 4.dp)) {
-                    Text(actionLabel)
-                }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (actionLabel != null && onAction != null) {
+            Button(onClick = onAction, modifier = Modifier.padding(top = 4.dp)) {
+                Text(actionLabel)
             }
         }
     }
+}
+
+@Composable
+fun TaskListRow(
+    task: TaskItem,
+    use24Hour: Boolean,
+    onToggleComplete: () -> Unit,
+    onToggleStar: () -> Unit,
+    onClick: () -> Unit,
+    onFocus: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val overdue = DateUtils.isTaskOverdue(task)
+    val checkTint by animateColorAsState(
+        if (task.completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "taskCheck"
+    )
+    val doneSubs = task.subtasks.count { it.completed }
+    val showMeta = task.dueDate.isNotBlank() || task.subtasks.isNotEmpty() || task.priority.lowercase(Locale.ROOT) != "medium"
+
+    ListItem(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("task_item_card"),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = {
+            IconButton(onClick = onToggleComplete, modifier = Modifier.testTag("task_toggle_button")) {
+                Icon(
+                    imageVector = if (task.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (task.completed) "Mark incomplete" else "Mark complete",
+                    tint = checkTint
+                )
+            }
+        },
+        headlineContent = {
+            Text(
+                text = task.title,
+                style = MaterialTheme.typography.bodyLarge,
+                textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                color = if (task.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        supportingContent = if (showMeta) {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    if (task.priority.lowercase(Locale.ROOT) != "medium") {
+                        PriorityBadge(task.priority)
+                    }
+                    if (task.dueDate.isNotBlank()) {
+                        Text(
+                            text = buildString {
+                                append(if (task.dueDate == DateUtils.todayString()) "Today" else DateUtils.formatShortDate(task.dueDate))
+                                if (!task.dueTime.isNullOrBlank()) {
+                                    append(" · ")
+                                    append(DateUtils.formatAppTime(task.dueTime, use24Hour))
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (task.subtasks.isNotEmpty()) {
+                        Text(
+                            text = "$doneSubs/${task.subtasks.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else null,
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onFocus != null && !task.completed) {
+                    IconButton(onClick = onFocus) {
+                        Icon(
+                            Icons.Outlined.Timer,
+                            contentDescription = "Start focus timer",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(onClick = onToggleStar) {
+                    Icon(
+                        imageVector = if (task.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (task.starred) "Unstar task" else "Star task",
+                        tint = if (task.starred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -241,92 +431,19 @@ fun TaskRowCard(
     onFocus: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val overdue = DateUtils.isTaskOverdue(task)
-    val tint by animateColorAsState(
-        if (task.completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "taskCheck"
-    )
-    val doneSubs = task.subtasks.count { it.completed }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag("task_item_card"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (overdue) MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outlineVariant
+    Column(modifier = modifier.fillMaxWidth()) {
+        TaskListRow(
+            task = task,
+            use24Hour = use24Hour,
+            onToggleComplete = onToggleComplete,
+            onToggleStar = onToggleStar,
+            onClick = onClick,
+            onFocus = onFocus
         )
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onToggleComplete, modifier = Modifier.testTag("task_toggle_button")) {
-                Icon(
-                    imageVector = if (task.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (task.completed) "Mark incomplete" else "Mark complete",
-                    tint = tint
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = task.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                    color = if (task.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PriorityBadge(task.priority)
-                    if (task.dueDate.isNotBlank()) {
-                        Text(
-                            text = buildString {
-                                append(if (task.dueDate == DateUtils.todayString()) "Today" else DateUtils.formatShortDate(task.dueDate))
-                                if (!task.dueTime.isNullOrBlank()) {
-                                    append(" · ")
-                                    append(DateUtils.formatAppTime(task.dueTime, use24Hour))
-                                }
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (task.subtasks.isNotEmpty()) {
-                        Text(
-                            text = "$doneSubs/${task.subtasks.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            if (onFocus != null && !task.completed) {
-                IconButton(onClick = onFocus) {
-                    Icon(
-                        Icons.Outlined.Timer,
-                        contentDescription = "Start focus timer",
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-            IconButton(onClick = onToggleStar) {
-                Icon(
-                    imageVector = if (task.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = if (task.starred) "Unstar task" else "Star task",
-                    tint = if (task.starred) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            modifier = Modifier.padding(start = 56.dp, end = 16.dp)
+        )
     }
 }
 
@@ -470,7 +587,7 @@ fun PomodoroFocusDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Pomodoro Timer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("Pomodoro Timer", style = MaterialTheme.typography.titleLarge)
                             Text(
                                 text = "Cycles completed this session: $completedCycles",
                                 style = MaterialTheme.typography.labelSmall,
@@ -524,8 +641,7 @@ fun PomodoroFocusDialog(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = String.format(Locale.US, "%02d:%02d", mins, secs),
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.headlineLarge
                             )
                             Text(
                                 text = when (mode) {
@@ -599,15 +715,14 @@ fun PomodoroFocusDialog(
                         Text(
                             text = "Recent Sessions (${recentSessions.size})",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                     items(recentSessions.take(5), key = { it.id }) { session ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
                             Row(
                                 modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
@@ -617,7 +732,6 @@ fun PomodoroFocusDialog(
                                     Text(
                                         text = session.taskTitle,
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
