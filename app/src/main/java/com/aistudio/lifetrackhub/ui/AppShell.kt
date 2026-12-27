@@ -73,6 +73,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.aistudio.lifetrackhub.data.AuthMode
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
 import com.aistudio.lifetrackhub.domain.DateUtils
@@ -174,17 +175,18 @@ fun AppNavigation(
     }
 
     val user = currentUser
-    if (user == null) {
+    val userId = AuthMode.activeUserId(user?.uid)
+    if (userId == null) {
         AuthScreen()
     } else {
-        key(user.uid) {
+        key(userId) {
             val app = LocalContext.current.applicationContext as LifeTrackApplication
             val vm: LifeTrackViewModel = viewModel(
-                key = user.uid,
+                key = userId,
                 factory = viewModelFactory {
                     addInitializer(LifeTrackViewModel::class) {
                         LifeTrackViewModel(
-                            userId = user.uid,
+                            userId = userId,
                             appContext = app,
                             localDataSource = app.localDataSource,
                             repository = app.repository,
@@ -205,7 +207,7 @@ fun AppNavigation(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppShell(
-    user: FirebaseUser,
+    user: FirebaseUser?,
     viewModel: LifeTrackViewModel,
     onPreferencesChanged: (AppPreferences) -> Unit
 ) {
@@ -560,7 +562,7 @@ private fun AppShell(
                                     composable<HomeRoute> {
                                         TodayScreen(
                                             data = data,
-                                            userName = user.displayName,
+                                            userName = user?.displayName,
                                             use24Hour = preferences.use24HourTime,
                                             onToggleTask = viewModel::toggleTaskComplete,
                                             onToggleStar = viewModel::toggleTaskStar,
@@ -665,8 +667,9 @@ private fun AppShell(
                                     }
                                     composable<SettingsRoute> {
                                         SettingsScreen(
-                                            userEmail = user.email,
-                                            userName = user.displayName,
+                                            userEmail = user?.email,
+                                            userName = user?.displayName,
+                                            isSignedIn = user != null,
                                             syncState = syncState,
                                             preferences = preferences,
                                             onForceSync = viewModel::forceSync,

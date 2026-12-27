@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     userEmail: String?,
     userName: String?,
+    isSignedIn: Boolean,
     syncState: SyncState,
     preferences: AppPreferences,
     onForceSync: () -> Unit,
@@ -121,7 +122,10 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
             title = { Text("Reset all data?") },
-            text = { Text("This clears all tasks, transactions, habits, notes, and check-ins synced to your account.") },
+            text = { Text(
+                    "This clears all tasks, transactions, habits, notes, and check-ins " +
+                        if (isSignedIn) "synced to your account." else "on this device."
+                ) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -198,6 +202,7 @@ fun SettingsScreen(
     ) {
         // Account
         item {
+            if (!isSignedIn) return@item
             SectionHeader(title = "Account")
             ListItem(
                 headlineContent = {
@@ -415,6 +420,7 @@ fun SettingsScreen(
 
         // Delete account
         item {
+            if (!isSignedIn) return@item
             Spacer(Modifier.height(12.dp))
             SectionHeader(title = "Delete account")
             ListItem(

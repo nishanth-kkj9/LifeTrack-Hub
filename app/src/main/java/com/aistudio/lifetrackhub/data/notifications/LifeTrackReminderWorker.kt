@@ -16,6 +16,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.aistudio.lifetrackhub.data.AuthMode
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.MainActivity
 import com.aistudio.lifetrackhub.R
@@ -35,7 +36,7 @@ class LifeTrackReminderWorker(
         val prefs = app.preferencesStore.preferences.first()
         if (!prefs.taskRemindersEnabled) return Result.success()
 
-        val uid = Firebase.auth.currentUser?.uid ?: return Result.success()
+        val uid = AuthMode.activeUserId(Firebase.auth.currentUser?.uid) ?: return Result.success()
         val cached = app.localDataSource.loadUserData(uid) ?: return Result.success()
         val digest = ReminderDigestBuilder.build(cached)
         if (!digest.hasActionableItems) return Result.success()

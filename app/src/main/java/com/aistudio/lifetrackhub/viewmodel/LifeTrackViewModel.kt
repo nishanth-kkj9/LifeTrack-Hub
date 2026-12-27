@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aistudio.lifetrackhub.data.AppPreferences
+import com.aistudio.lifetrackhub.data.AuthMode
 import com.aistudio.lifetrackhub.data.LifeTrackRepository
 import com.aistudio.lifetrackhub.data.LocalPreferencesStore
 import com.aistudio.lifetrackhub.data.local.PomodoroSessionEntity
@@ -81,9 +82,15 @@ class LifeTrackViewModel(
 
     private var currentData: UserAppData = SampleData.emptyData()
     private var recurringMaterialized = false
+    private val isGuest = AuthMode.isGuest(userId)
 
     init {
         viewModelScope.launch {
+            if (isGuest) {
+                loadGuestData()
+                return@launch
+            }
+
             // 1. Local-first: emit cached Room snapshot immediately
             val cached = runCatching { localDataSource.loadUserData(userId) }.getOrNull()
             if (cached != null) {
@@ -142,10 +149,40 @@ class LifeTrackViewModel(
         }
     }
 
+    // No account: the local Room database is the only copy of the data.
+    private suspend fun loadGuestData() {
+        _syncState.value = SyncState.Synced
+        val stored = try {
+            localDataSource.loadUserData(userId) ?: SampleData.emptyData()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            // Do not show an empty app here: the next save would overwrite the stored data.
+            _uiState.value = UiState.Error(e.message ?: "Could not read data on this device")
+            return
+        }
+        val mat = FinanceEngine.materializeRecurringTransactions(stored.transactions, stored.recurringTransactions)
+        val loaded = stored.copy(
+            habits = stored.habits.map { HabitScoringEngine.recalculate(it) },
+            transactions = mat.transactions,
+            recurringTransactions = mat.recurringTransactions
+        )
+        currentData = loaded
+        _uiState.value = UiState.Success(loaded)
+        if (mat.changed) persist(loaded)
+    }
+
     private fun persist(next: UserAppData, quiet: Boolean = false) {
         val stamped = next.copy(lastUpdated = System.currentTimeMillis())
         currentData = stamped
         _uiState.value = UiState.Success(stamped)
+        if (isGuest) {
+            viewModelScope.launch {
+                runCatching { localDataSource.saveUserData(userId, stamped, pendingUpload = false) }
+                    .onFailure { _messageEvents.tryEmit("Could not save on this device") }
+            }
+            return
+        }
         _syncState.value = SyncState.Syncing
         viewModelScope.launch {
             // Save to Room immediately for local-first durability
@@ -168,6 +205,10 @@ class LifeTrackViewModel(
     }
 
     fun forceSync() {
+        if (isGuest) {
+            viewModelScope.launch { loadGuestData() }
+            return
+        }
         _syncState.value = SyncState.Syncing
         viewModelScope.launch {
             val localNow = runCatching { localDataSource.loadUserData(userId) }.getOrNull()
