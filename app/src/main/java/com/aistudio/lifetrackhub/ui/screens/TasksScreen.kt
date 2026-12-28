@@ -5,37 +5,39 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,13 +61,6 @@ import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import com.aistudio.lifetrackhub.ui.components.TaskListRow
 import com.aistudio.lifetrackhub.ui.components.TaskTemplatesDialog
 
-private val TASK_TABS = listOf(
-    "list" to "List",
-    "kanban" to "Board",
-    "matrix" to "Priority",
-    "schedule" to "Schedule"
-)
-
 private val BOARD_COLUMNS = listOf(
     "todo" to "To do",
     "in_progress" to "In progress",
@@ -73,11 +68,30 @@ private val BOARD_COLUMNS = listOf(
     "done" to "Done"
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val QUICK_FILTERS = listOf(
+    "active" to "Open",
+    "today" to "Today",
+    "upcoming" to "Upcoming"
+)
+
+private val ALL_STATUS_FILTERS = listOf(
+    "active" to "Open",
+    "all" to "All",
+    "overdue" to "Overdue",
+    "today" to "Today",
+    "upcoming" to "Upcoming",
+    "starred" to "Starred",
+    "done" to "Done"
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TasksScreen(
     tasks: List<TaskItem>,
+    viewMode: String,
     use24Hour: Boolean,
+    showTemplates: Boolean,
+    onDismissTemplates: () -> Unit,
     onOpenNewTask: () -> Unit,
     onToggleTask: (String) -> Unit,
     onToggleStar: (String) -> Unit,
@@ -85,23 +99,20 @@ fun TasksScreen(
     onDeleteTask: (String) -> Unit,
     onOpenTask: (TaskItem) -> Unit,
     onStartFocus: (TaskItem) -> Unit,
-    onOpenPomodoro: () -> Unit,
-    onApplyTemplate: (TaskTemplate) -> Unit,
-    onClearCompleted: () -> Unit
+    onApplyTemplate: (TaskTemplate) -> Unit
 ) {
-    var viewMode by rememberSaveable { mutableStateOf("list") }
-    var filterMode by rememberSaveable { mutableStateOf("all") }
+    var filterMode by rememberSaveable { mutableStateOf("active") }
     var sortOptionId by rememberSaveable { mutableStateOf(TaskSortOption.SMART.id) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
-    var showTemplates by remember { mutableStateOf(false) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
 
     val sortOption = remember(sortOptionId) {
         TaskSortOption.entries.firstOrNull { it.id == sortOptionId } ?: TaskSortOption.SMART
     }
     val today = DateUtils.todayString()
+    val tomorrow = remember(today) { DateUtils.offsetDateString(1) }
 
     val activeTasks = remember(tasks) { tasks.filter { it.active } }
-    val doneCount = activeTasks.count { it.completed }
     val availableCategories = remember(activeTasks) {
         activeTasks.map { it.category.lowercase() }.filter { it.isNotBlank() }.distinct().sorted()
     }
@@ -116,179 +127,379 @@ fun TasksScreen(
         )
     }
 
-    if (showTemplates) {
-        TaskTemplatesDialog(onDismiss = { showTemplates = false }, onApply = onApplyTemplate)
+    val extraFilterCount = remember(filterMode, categoryFilter, sortOption) {
+        var count = 0
+        if (filterMode in listOf("all", "overdue", "starred", "done")) count++
+        if (categoryFilter != null) count++
+        if (sortOption != TaskSortOption.SMART) count++
+        count
     }
 
-    val selectedTabIndex = TASK_TABS.indexOfFirst { it.first == viewMode }.coerceAtLeast(0)
-    val colorScheme = MaterialTheme.colorScheme
+    if (showTemplates) {
+        TaskTemplatesDialog(onDismiss = onDismissTemplates, onApply = onApplyTemplate)
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("tasks_screen")
-    ) {
-        PrimaryTabRow(
-            selectedTabIndex = selectedTabIndex,
-            containerColor = MaterialTheme.colorScheme.background
+    if (showFilterSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
-            TASK_TABS.forEachIndexed { idx, (id, label) ->
-                Tab(
-                    selected = selectedTabIndex == idx,
-                    onClick = { viewMode = id },
-                    text = { Text(label, maxLines = 1) },
-                    modifier = Modifier.testTag("tasks_view_$id")
-                )
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(bottom = 96.dp)
-        ) {
-            // Compact summary + templates + focus timer
-            item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${activeTasks.count { !it.completed }} open · $doneCount done",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Text("Filter & sort", style = MaterialTheme.typography.titleLarge)
                     TextButton(
-                        onClick = { showTemplates = true },
-                        modifier = Modifier.testTag("task_templates_button")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.LibraryBooks,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Templates")
-                    }
-                    IconButton(
-                        onClick = onOpenPomodoro,
-                        modifier = Modifier.testTag("tasks_open_pomodoro_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.Timer,
-                            contentDescription = "Open focus timer",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // Status filter chips
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        "all" to "All",
-                        "active" to "Active",
-                        "today" to "Today",
-                        "overdue" to "Overdue",
-                        "starred" to "Starred",
-                        "done" to "Done"
-                    ).forEach { (id, label) ->
-                        FilterChip(
-                            selected = filterMode == id,
-                            onClick = { filterMode = id },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("tasks_filter_$id")
-                        )
-                    }
-                    if (doneCount > 0) {
-                        TextButton(
-                            onClick = onClearCompleted,
-                            modifier = Modifier.testTag("clear_completed_tasks_button")
-                        ) {
-                            Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Clear done")
+                        onClick = {
+                            filterMode = "active"
+                            categoryFilter = null
+                            sortOptionId = TaskSortOption.SMART.id
                         }
+                    ) {
+                        Text("Reset")
                     }
                 }
-            }
 
-            // Sort + category filter chips
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Sort:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "Status",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    TaskSortOption.entries.forEach { opt ->
-                        FilterChip(
-                            selected = sortOption == opt,
-                            onClick = { sortOptionId = opt.id },
-                            label = { Text(opt.label) },
-                            modifier = Modifier.testTag("tasks_sort_${opt.id}")
-                        )
-                    }
-                    if (availableCategories.size > 1) {
-                        Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        availableCategories.forEach { cat ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ALL_STATUS_FILTERS.forEach { (id, label) ->
                             FilterChip(
-                                selected = categoryFilter == cat,
-                                onClick = { categoryFilter = if (categoryFilter == cat) null else cat },
-                                label = { Text(cat.replaceFirstChar { it.uppercase() }) }
+                                selected = filterMode == id,
+                                onClick = { filterMode = id },
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("tasks_sheet_filter_$id")
                             )
                         }
                     }
                 }
-            }
 
-            if (filtered.isEmpty()) {
-                item {
-                    val hasActiveFilters = categoryFilter != null || filterMode != "all"
-                    EmptyStatePanel(
-                        icon = Icons.Outlined.CheckCircle,
-                        title = if (hasActiveFilters) "No matching tasks" else "No tasks yet",
-                        description = if (hasActiveFilters) {
-                            "Clear your filters to see all tasks."
-                        } else {
-                            "Tap + to add a task, or start from a template."
-                        },
-                        actionLabel = if (hasActiveFilters) "Reset filters" else "Add task",
-                        onAction = {
-                            if (hasActiveFilters) {
-                                categoryFilter = null
-                                filterMode = "all"
-                            } else {
-                                onOpenNewTask()
+                if (availableCategories.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Category",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilterChip(
+                                selected = categoryFilter == null,
+                                onClick = { categoryFilter = null },
+                                label = { Text("All") }
+                            )
+                            availableCategories.forEach { cat ->
+                                FilterChip(
+                                    selected = categoryFilter == cat,
+                                    onClick = { categoryFilter = if (categoryFilter == cat) null else cat },
+                                    label = { Text(cat.replaceFirstChar { it.uppercase() }) }
+                                )
                             }
                         }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Sort by",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TaskSortOption.entries.forEach { opt ->
+                            FilterChip(
+                                selected = sortOption == opt,
+                                onClick = { sortOptionId = opt.id },
+                                label = { Text(opt.label) },
+                                modifier = Modifier.testTag("tasks_sort_${opt.id}")
+                            )
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Done")
+                }
+            }
+        }
+    }
+
+    val colorScheme = MaterialTheme.colorScheme
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("tasks_screen"),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+    ) {
+        // One chip row only: Open (default), Today, Upcoming, Filter
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QUICK_FILTERS.forEach { (id, label) ->
+                    FilterChip(
+                        selected = filterMode == id,
+                        onClick = { filterMode = id },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("tasks_filter_$id")
                     )
                 }
-            } else {
-                when (viewMode) {
-                    "list" -> {
-                        itemsIndexed(filtered, key = { _, it -> it.id }) { index, task ->
-                            GroupedListRow(index = index, count = filtered.size) {
+                FilterChip(
+                    selected = extraFilterCount > 0,
+                    onClick = { showFilterSheet = true },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    label = {
+                        Text(if (extraFilterCount > 0) "Filter ($extraFilterCount)" else "Filter")
+                    },
+                    modifier = Modifier.testTag("tasks_filter_sheet_button")
+                )
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                val hasActiveFilters = filterMode != "active" || categoryFilter != null || sortOption != TaskSortOption.SMART
+                EmptyStatePanel(
+                    icon = Icons.Outlined.CheckCircle,
+                    title = if (hasActiveFilters || activeTasks.isNotEmpty()) "No matching tasks" else "No tasks yet",
+                    description = if (hasActiveFilters || activeTasks.isNotEmpty()) {
+                        "Try another filter or switch back to all tasks."
+                    } else {
+                        "Tap + to add a task, or pick a template from the menu."
+                    },
+                    actionLabel = if (hasActiveFilters) "Reset filters" else "Add task",
+                    onAction = {
+                        if (hasActiveFilters) {
+                            filterMode = "active"
+                            categoryFilter = null
+                            sortOptionId = TaskSortOption.SMART.id
+                        } else {
+                            onOpenNewTask()
+                        }
+                    }
+                )
+            }
+        } else {
+            when (viewMode) {
+                "kanban" -> {
+                    BOARD_COLUMNS.forEach { (statusId, label) ->
+                        val colTasks = filtered.filter {
+                            if (statusId == "done") it.completed || it.status == "done"
+                            else !it.completed && it.status == statusId
+                        }
+                        item(key = "col-header-$statusId") {
+                            Spacer(Modifier.height(8.dp))
+                            SectionHeader(title = "$label (${colTasks.size})")
+                        }
+                        if (colTasks.isEmpty()) {
+                            item(key = "col-empty-$statusId") {
+                                Text(
+                                    text = "No tasks",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        } else {
+                            itemsIndexed(colTasks, key = { _, it -> "col-$statusId-${it.id}" }) { index, t ->
+                                GroupedListRow(index = index, count = colTasks.size) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        TaskListRow(
+                                            task = t,
+                                            use24Hour = use24Hour,
+                                            onToggleComplete = { onToggleTask(t.id) },
+                                            onToggleStar = { onToggleStar(t.id) },
+                                            onClick = { onOpenTask(t) }
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState())
+                                                .padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            BOARD_COLUMNS.filter { it.first != statusId }.forEach { (targetId, targetLabel) ->
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = {
+                                                        onUpdateTask(t.copy(status = targetId, completed = targetId == "done"))
+                                                    },
+                                                    label = { Text("→ $targetLabel", style = MaterialTheme.typography.labelSmall) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "matrix" -> {
+                    val q1 = filtered.filter { !it.completed && (it.priority == "urgent" || (it.priority == "high" && it.dueDate.isNotBlank() && it.dueDate <= today)) }
+                    val q2 = filtered.filter { !it.completed && it !in q1 && it.priority == "high" }
+                    val q3 = filtered.filter { !it.completed && it !in q1 && it !in q2 && it.dueDate == today }
+                    val q4 = filtered.filter { !it.completed && it !in q1 && it !in q2 && it !in q3 }
+
+                    val quads = listOf(
+                        QuadGroup("Do first", "Urgent & important", q1, colorScheme.errorContainer, colorScheme.onErrorContainer),
+                        QuadGroup("Schedule", "Important", q2, colorScheme.primaryContainer, colorScheme.onPrimaryContainer),
+                        QuadGroup("Quick", "Due today", q3, colorScheme.tertiaryContainer, colorScheme.onTertiaryContainer),
+                        QuadGroup("Later", "Low priority", q4, colorScheme.secondaryContainer, colorScheme.onSecondaryContainer)
+                    )
+                    quads.forEach { q ->
+                        item(key = "quad-header-${q.title}") {
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(shape = RoundedCornerShape(999.dp), color = q.container) {
+                                    Text(
+                                        text = "${q.title} · ${q.items.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = q.content,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = q.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (q.items.isEmpty()) {
+                            item(key = "quad-empty-${q.title}") {
+                                Text(
+                                    text = "No tasks",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        } else {
+                            itemsIndexed(q.items, key = { _, it -> "quad-${q.title}-${it.id}" }) { index, t ->
+                                GroupedListRow(index = index, count = q.items.size) {
+                                    TaskListRow(
+                                        task = t,
+                                        use24Hour = use24Hour,
+                                        onToggleComplete = { onToggleTask(t.id) },
+                                        onToggleStar = { onToggleStar(t.id) },
+                                        onClick = { onOpenTask(t) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "schedule" -> {
+                    val grouped = filtered.groupBy { it.dueDate.ifBlank { "Unscheduled" } }.toSortedMap()
+                    grouped.forEach { (date, list) ->
+                        item(key = "day-header-$date") {
+                            Spacer(Modifier.height(8.dp))
+                            SectionHeader(
+                                title = when (date) {
+                                    today -> "Today · ${DateUtils.formatShortDate(date)}"
+                                    tomorrow -> "Tomorrow · ${DateUtils.formatShortDate(date)}"
+                                    "Unscheduled" -> "Unscheduled"
+                                    else -> DateUtils.formatShortDate(date)
+                                }
+                            )
+                        }
+                        itemsIndexed(list, key = { _, it -> "day-$date-${it.id}" }) { index, t ->
+                            GroupedListRow(index = index, count = list.size) {
+                                SwipeableTaskRow(
+                                    task = t,
+                                    use24Hour = use24Hour,
+                                    onToggleComplete = { onToggleTask(t.id) },
+                                    onToggleStar = { onToggleStar(t.id) },
+                                    onClick = { onOpenTask(t) },
+                                    onFocus = { onStartFocus(t) },
+                                    onDelete = { onDeleteTask(t.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    // List view groups: Overdue, Today, Tomorrow, Later, No date (plus Completed when shown)
+                    val overdue = mutableListOf<TaskItem>()
+                    val dueToday = mutableListOf<TaskItem>()
+                    val dueTomorrow = mutableListOf<TaskItem>()
+                    val later = mutableListOf<TaskItem>()
+                    val noDate = mutableListOf<TaskItem>()
+                    val completed = mutableListOf<TaskItem>()
+
+                    filtered.forEach { t ->
+                        when {
+                            t.completed -> completed.add(t)
+                            t.dueDate.isBlank() -> noDate.add(t)
+                            DateUtils.isTaskOverdue(t) -> overdue.add(t)
+                            t.dueDate == today -> dueToday.add(t)
+                            t.dueDate == tomorrow -> dueTomorrow.add(t)
+                            else -> later.add(t)
+                        }
+                    }
+
+                    val sections = buildList {
+                        if (overdue.isNotEmpty()) add("overdue" to ("Overdue" to overdue))
+                        if (dueToday.isNotEmpty()) add("today" to ("Today" to dueToday))
+                        if (dueTomorrow.isNotEmpty()) add("tomorrow" to ("Tomorrow" to dueTomorrow))
+                        if (later.isNotEmpty()) add("later" to ("Later" to later))
+                        if (noDate.isNotEmpty()) add("no_date" to ("No date" to noDate))
+                        if (completed.isNotEmpty()) add("completed" to ("Completed" to completed))
+                    }
+
+                    sections.forEach { (keyPrefix, pair) ->
+                        val (label, groupTasks) = pair
+                        item(key = "grp-header-$keyPrefix") {
+                            Spacer(Modifier.height(6.dp))
+                            SectionHeader(title = label)
+                        }
+                        itemsIndexed(groupTasks, key = { _, it -> "grp-$keyPrefix-${it.id}" }) { index, task ->
+                            GroupedListRow(index = index, count = groupTasks.size) {
                                 SwipeableTaskRow(
                                     task = task,
                                     use24Hour = use24Hour,
@@ -298,151 +509,6 @@ fun TasksScreen(
                                     onFocus = { onStartFocus(task) },
                                     onDelete = { onDeleteTask(task.id) }
                                 )
-                            }
-                        }
-                    }
-
-                    "kanban" -> {
-                        BOARD_COLUMNS.forEach { (statusId, label) ->
-                            val colTasks = filtered.filter {
-                                if (statusId == "done") it.completed || it.status == "done"
-                                else !it.completed && it.status == statusId
-                            }
-                            item(key = "col-header-$statusId") {
-                                Spacer(Modifier.height(8.dp))
-                                SectionHeader(title = "$label (${colTasks.size})")
-                            }
-                            if (colTasks.isEmpty()) {
-                                item(key = "col-empty-$statusId") {
-                                    Text(
-                                        text = "No tasks",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
-                                }
-                            } else {
-                                itemsIndexed(colTasks, key = { _, it -> "col-$statusId-${it.id}" }) { index, t ->
-                                    GroupedListRow(index = index, count = colTasks.size) {
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            TaskListRow(
-                                                task = t,
-                                                use24Hour = use24Hour,
-                                                onToggleComplete = { onToggleTask(t.id) },
-                                                onToggleStar = { onToggleStar(t.id) },
-                                                onClick = { onOpenTask(t) }
-                                            )
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .horizontalScroll(rememberScrollState())
-                                                    .padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                BOARD_COLUMNS.filter { it.first != statusId }.forEach { (targetId, targetLabel) ->
-                                                    FilterChip(
-                                                        selected = false,
-                                                        onClick = {
-                                                            onUpdateTask(t.copy(status = targetId, completed = targetId == "done"))
-                                                        },
-                                                        label = { Text("→ $targetLabel", style = MaterialTheme.typography.labelSmall) }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    "matrix" -> {
-                        val q1 = filtered.filter { !it.completed && (it.priority == "urgent" || (it.priority == "high" && it.dueDate <= today)) }
-                        val q2 = filtered.filter { !it.completed && it !in q1 && it.priority == "high" }
-                        val q3 = filtered.filter { !it.completed && it !in q1 && it !in q2 && it.dueDate == today }
-                        val q4 = filtered.filter { !it.completed && it !in q1 && it !in q2 && it !in q3 }
-
-                        val quads = listOf(
-                            QuadGroup("Do first", "Urgent & important", q1, colorScheme.errorContainer, colorScheme.onErrorContainer),
-                            QuadGroup("Schedule", "Important", q2, colorScheme.primaryContainer, colorScheme.onPrimaryContainer),
-                            QuadGroup("Quick", "Due today", q3, colorScheme.tertiaryContainer, colorScheme.onTertiaryContainer),
-                            QuadGroup("Later", "Low priority", q4, colorScheme.secondaryContainer, colorScheme.onSecondaryContainer)
-                        )
-                        quads.forEach { q ->
-                            item(key = "quad-header-${q.title}") {
-                                Spacer(Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(shape = RoundedCornerShape(999.dp), color = q.container) {
-                                        Text(
-                                            text = "${q.title} · ${q.items.size}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = q.content,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = q.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (q.items.isEmpty()) {
-                                item(key = "quad-empty-${q.title}") {
-                                    Text(
-                                        text = "No tasks",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
-                                }
-                            } else {
-                                itemsIndexed(q.items, key = { _, it -> "quad-${q.title}-${it.id}" }) { index, t ->
-                                    GroupedListRow(index = index, count = q.items.size) {
-                                        TaskListRow(
-                                            task = t,
-                                            use24Hour = use24Hour,
-                                            onToggleComplete = { onToggleTask(t.id) },
-                                            onToggleStar = { onToggleStar(t.id) },
-                                            onClick = { onOpenTask(t) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    "schedule" -> {
-                        val grouped = filtered.groupBy { it.dueDate.ifBlank { "Unscheduled" } }.toSortedMap()
-                        grouped.forEach { (date, list) ->
-                            item(key = "day-header-$date") {
-                                Spacer(Modifier.height(8.dp))
-                                SectionHeader(
-                                    title = when (date) {
-                                        today -> "Today · ${DateUtils.formatShortDate(date)}"
-                                        DateUtils.offsetDateString(1) -> "Tomorrow · ${DateUtils.formatShortDate(date)}"
-                                        "Unscheduled" -> "Unscheduled"
-                                        else -> DateUtils.formatShortDate(date)
-                                    }
-                                )
-                            }
-                            itemsIndexed(list, key = { _, it -> "day-$date-${it.id}" }) { index, t ->
-                                GroupedListRow(index = index, count = list.size) {
-                                    TaskListRow(
-                                        task = t,
-                                        use24Hour = use24Hour,
-                                        onToggleComplete = { onToggleTask(t.id) },
-                                        onToggleStar = { onToggleStar(t.id) },
-                                        onClick = { onOpenTask(t) },
-                                        onFocus = { onStartFocus(t) }
-                                    )
-                                }
                             }
                         }
                     }
@@ -473,29 +539,58 @@ private fun SwipeableTaskRow(
 ) {
     val dismissState = rememberSwipeToDismissBoxState()
     LaunchedEffect(dismissState.currentValue) {
-        if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
-            onDelete()
-            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+        when (dismissState.currentValue) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                onToggleComplete()
+                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+            }
+            SwipeToDismissBoxValue.EndToStart -> {
+                onDelete()
+                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+            }
+            SwipeToDismissBoxValue.Settled -> Unit
         }
     }
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = false,
+        enableDismissFromStartToEnd = true,
         enableDismissFromEndToStart = true,
         backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = "Delete task",
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
+            when (dismissState.dismissDirection) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Icon(
+                            imageVector = if (task.completed) Icons.Rounded.Replay else Icons.Rounded.CheckCircle,
+                            contentDescription = if (task.completed) "Reopen task" else "Complete task",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Delete task",
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+                SwipeToDismissBoxValue.Settled -> {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
             }
         }
     ) {

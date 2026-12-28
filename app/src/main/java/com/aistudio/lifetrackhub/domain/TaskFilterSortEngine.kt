@@ -45,6 +45,7 @@ object TaskFilterSortEngine {
                 "active" -> !t.completed
                 "overdue" -> !t.completed && t.dueDate.isNotBlank() && t.dueDate < todayStr
                 "today" -> t.dueDate == todayStr
+                "upcoming" -> !t.completed && t.dueDate.isNotBlank() && t.dueDate > todayStr
                 "starred" -> t.starred
                 "done" -> t.completed
                 else -> true

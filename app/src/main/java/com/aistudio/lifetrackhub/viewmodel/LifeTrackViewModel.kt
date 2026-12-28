@@ -322,6 +322,8 @@ class LifeTrackViewModel(
 
     fun markReminderPermissionAsked() = viewModelScope.launch { preferencesStore.setReminderPermissionAsked(true) }
 
+    fun setTasksViewMode(mode: String) = viewModelScope.launch { preferencesStore.setTasksViewMode(mode) }
+
     // ---- Pomodoro Session History ----
     fun logPomodoroSession(taskId: String?, taskTitle: String, mode: String, minutes: Int) {
         val safeMins = minutes.coerceAtLeast(1)
@@ -362,17 +364,42 @@ class LifeTrackViewModel(
     }
 
     fun toggleTaskComplete(taskId: String) {
+        val prev = currentData.tasks.firstOrNull { it.id == taskId } ?: return
         val now = System.currentTimeMillis()
+        val nextDone = !prev.completed
         updateData { data ->
             data.copy(
                 tasks = data.tasks.map { t ->
                     if (t.id == taskId) {
-                        val nextDone = !t.completed
-                        t.copy(completed = nextDone, status = if (nextDone) "done" else "todo", completedAt = if (nextDone) now else null, updatedAt = now)
+                        t.copy(
+                            completed = nextDone,
+                            status = if (nextDone) "done" else "todo",
+                            completedAt = if (nextDone) now else null,
+                            updatedAt = now
+                        )
                     } else t
                 }
             )
         }
+        _undoEvents.tryEmit(
+            UndoEvent(if (nextDone) "Completed \"${prev.title}\"" else "Reopened \"${prev.title}\"") {
+                val restoreAt = System.currentTimeMillis()
+                updateData { data ->
+                    data.copy(
+                        tasks = data.tasks.map { t ->
+                            if (t.id == taskId) {
+                                t.copy(
+                                    completed = prev.completed,
+                                    status = prev.status,
+                                    completedAt = prev.completedAt,
+                                    updatedAt = restoreAt
+                                )
+                            } else t
+                        }
+                    )
+                }
+            }
+        )
     }
 
     fun toggleTaskStar(taskId: String) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -34,20 +36,26 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -344,6 +352,8 @@ private fun AppShell(
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFocusDialog by rememberSaveable { mutableStateOf(false) }
     var focusTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTaskTemplates by rememberSaveable { mutableStateOf(false) }
+    var showMoneyChartsSheet by rememberSaveable { mutableStateOf(false) }
 
     val currentData = (uiState as? UiState.Success)?.data
     val editingTask = currentData?.tasks?.firstOrNull { it.id == editingTaskId && it.active }
@@ -447,102 +457,207 @@ private fun AppShell(
                 }
             }
 
+            val isTasks = currentDestItem.id == "tasks"
+            val isFinances = currentDestItem.id == "finances"
+            val showSyncItem = user != null || syncState !is SyncState.Synced
+            val showOverflowMenu = isTasks || isFinances || showSyncItem
+            val completedTaskCount = currentData?.tasks?.count { it.active && it.completed } ?: 0
+            val topBarActions: @Composable RowScope.() -> Unit = {
+                IconButton(
+                    onClick = { showCommandPalette = true },
+                    modifier = Modifier.testTag("search_button")
+                ) {
+                    Icon(Icons.Outlined.Search, contentDescription = "Search")
+                }
+                if (showOverflowMenu) {
+                    Box {
+                        IconButton(
+                            onClick = { showTopBarMenu = true },
+                            modifier = Modifier.testTag("top_bar_overflow_button")
+                        ) {
+                            Icon(
+                                Icons.Outlined.MoreVert,
+                                contentDescription = "More options"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showTopBarMenu,
+                            onDismissRequest = { showTopBarMenu = false }
+                        ) {
+                            if (isTasks) {
+                                listOf(
+                                    "list" to "List",
+                                    "kanban" to "Board",
+                                    "matrix" to "Priority",
+                                    "schedule" to "Schedule"
+                                ).forEach { (id, label) ->
+                                    val selected = preferences.tasksViewMode == id
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        leadingIcon = {
+                                            if (selected) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            showTopBarMenu = false
+                                            viewModel.setTasksViewMode(id)
+                                        },
+                                        modifier = Modifier.testTag("tasks_view_$id")
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Templates") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.AutoMirrored.Outlined.LibraryBooks,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        showTopBarMenu = false
+                                        showTaskTemplates = true
+                                    },
+                                    modifier = Modifier.testTag("tasks_menu_templates")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Focus timer") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Outlined.Timer,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        showTopBarMenu = false
+                                        focusTaskId = null
+                                        showFocusDialog = true
+                                    },
+                                    modifier = Modifier.testTag("tasks_menu_focus")
+                                )
+                                if (completedTaskCount > 0) {
+                                    DropdownMenuItem(
+                                        text = { Text("Clear done") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Outlined.DeleteSweep,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showTopBarMenu = false
+                                            viewModel.clearCompletedTasks()
+                                        },
+                                        modifier = Modifier.testTag("tasks_menu_clear_done")
+                                    )
+                                }
+                                if (showSyncItem) {
+                                    HorizontalDivider()
+                                }
+                            } else if (isFinances) {
+                                DropdownMenuItem(
+                                    text = { Text("Charts") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Outlined.PieChart,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        showTopBarMenu = false
+                                        showMoneyChartsSheet = true
+                                    },
+                                    modifier = Modifier.testTag("money_menu_charts")
+                                )
+                                if (showSyncItem) {
+                                    HorizontalDivider()
+                                }
+                            }
+                            if (showSyncItem) {
+                                val syncLabel = when (syncState) {
+                                    SyncState.Synced -> "Sync now"
+                                    SyncState.Syncing -> "Syncing…"
+                                    SyncState.OfflinePending -> "Offline — retry sync"
+                                    is SyncState.Error -> "Sync error — retry"
+                                }
+                                val syncIcon = when (syncState) {
+                                    SyncState.OfflinePending -> Icons.Outlined.CloudUpload
+                                    is SyncState.Error -> Icons.Outlined.ErrorOutline
+                                    else -> Icons.Outlined.CloudSync
+                                }
+                                val syncTint = when (syncState) {
+                                    SyncState.OfflinePending -> MaterialTheme.colorScheme.secondary
+                                    is SyncState.Error -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(syncLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            syncIcon,
+                                            contentDescription = null,
+                                            tint = syncTint
+                                        )
+                                    },
+                                    onClick = {
+                                        showTopBarMenu = false
+                                        viewModel.forceSync()
+                                    },
+                                    modifier = Modifier.testTag("sync_status_button")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            val hideTopBar = currentDestItem.id == "today" && currentData != null
+
             Scaffold(
                 modifier = Modifier
                     .weight(1f)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .then(if (hideTopBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)),
                 contentWindowInsets = WindowInsets.navigationBars,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
-                    val showOverflowMenu = user != null || syncState !is SyncState.Synced
-                    MediumTopAppBar(
-                        title = {
-                            Text(
-                                text = currentDestItem.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        navigationIcon = {
-                            if (showBackButton) {
-                                IconButton(
-                                    onClick = {
-                                        if (!navController.popBackStack()) {
-                                            navigateSingleTop(if (useRail) HomeRoute else MoreRoute)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("top_bar_back_button")
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "Back"
-                                    )
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                        ),
-                        scrollBehavior = scrollBehavior,
-                        actions = {
-                            IconButton(
-                                onClick = { showCommandPalette = true },
-                                modifier = Modifier.testTag("search_button")
-                            ) {
-                                Icon(Icons.Outlined.Search, contentDescription = "Search")
-                            }
-                            if (showOverflowMenu) {
-                                Box {
+                    if (!hideTopBar) {
+                        MediumTopAppBar(
+                            title = {
+                                Text(
+                                    text = currentDestItem.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            navigationIcon = {
+                                if (showBackButton) {
                                     IconButton(
-                                        onClick = { showTopBarMenu = true },
-                                        modifier = Modifier.testTag("top_bar_overflow_button")
+                                        onClick = {
+                                            if (!navController.popBackStack()) {
+                                                navigateSingleTop(if (useRail) HomeRoute else MoreRoute)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("top_bar_back_button")
                                     ) {
                                         Icon(
-                                            Icons.Outlined.MoreVert,
-                                            contentDescription = "More options"
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = showTopBarMenu,
-                                        onDismissRequest = { showTopBarMenu = false }
-                                    ) {
-                                        val syncLabel = when (syncState) {
-                                            SyncState.Synced -> "Sync now"
-                                            SyncState.Syncing -> "Syncing…"
-                                            SyncState.OfflinePending -> "Offline — retry sync"
-                                            is SyncState.Error -> "Sync error — retry"
-                                        }
-                                        val syncIcon = when (syncState) {
-                                            SyncState.OfflinePending -> Icons.Outlined.CloudUpload
-                                            is SyncState.Error -> Icons.Outlined.ErrorOutline
-                                            else -> Icons.Outlined.CloudSync
-                                        }
-                                        val syncTint = when (syncState) {
-                                            SyncState.OfflinePending -> MaterialTheme.colorScheme.secondary
-                                            is SyncState.Error -> MaterialTheme.colorScheme.error
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(syncLabel) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    syncIcon,
-                                                    contentDescription = null,
-                                                    tint = syncTint
-                                                )
-                                            },
-                                            onClick = {
-                                                showTopBarMenu = false
-                                                viewModel.forceSync()
-                                            },
-                                            modifier = Modifier.testTag("sync_status_button")
+                                            Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "Back"
                                         )
                                     }
                                 }
-                            }
-                        }
-                    )
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background,
+                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            scrollBehavior = scrollBehavior,
+                            actions = topBarActions
+                        )
+                    }
                 },
                 bottomBar = {
                     if (!useRail) {
@@ -586,53 +701,67 @@ private fun AppShell(
                 },
                 floatingActionButton = {
                     if (currentData != null && !isFullScreenFormOpen && currentDestItem.id in setOf("today", "tasks", "finances", "habits", "notes", "insights")) {
-                        FloatingActionButton(
-                            onClick = {
-                                when (currentDestItem.id) {
-                                    "tasks" -> {
-                                        editingTaskId = null
-                                        showAddTaskDialog = true
-                                    }
-                                    "finances" -> {
+                        when (currentDestItem.id) {
+                            "today" -> {
+                                ExtendedFloatingActionButton(
+                                    onClick = { showQuickAddSheet = true },
+                                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                    text = { Text("Add") },
+                                    modifier = Modifier.testTag("quick_add_fab")
+                                )
+                            }
+                            "finances" -> {
+                                ExtendedFloatingActionButton(
+                                    onClick = {
                                         editingTxId = null
                                         showTxForm = true
-                                    }
-                                    "habits" -> {
-                                        editingHabitId = null
-                                        showHabitForm = true
-                                    }
-                                    "notes" -> {
-                                        editingNoteId = null
-                                        showNoteEditor = true
-                                    }
-                                    "insights" -> {
-                                        editingCheckinDate = DateUtils.todayString()
-                                    }
-                                    else -> showQuickAddSheet = true
+                                    },
+                                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                    text = { Text("Add expense") },
+                                    modifier = Modifier.testTag("add_transaction_fab")
+                                )
+                            }
+                            else -> {
+                                FloatingActionButton(
+                                    onClick = {
+                                        when (currentDestItem.id) {
+                                            "tasks" -> {
+                                                editingTaskId = null
+                                                showAddTaskDialog = true
+                                            }
+                                            "habits" -> {
+                                                editingHabitId = null
+                                                showHabitForm = true
+                                            }
+                                            "notes" -> {
+                                                editingNoteId = null
+                                                showNoteEditor = true
+                                            }
+                                            "insights" -> {
+                                                editingCheckinDate = DateUtils.todayString()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag(
+                                        when (currentDestItem.id) {
+                                            "tasks" -> "add_task_fab"
+                                            "habits" -> "add_habit_fab"
+                                            "notes" -> "add_note_fab"
+                                            else -> "add_checkin_fab"
+                                        }
+                                    )
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = when (currentDestItem.id) {
+                                            "tasks" -> "New task"
+                                            "habits" -> "New habit"
+                                            "notes" -> "New note"
+                                            else -> "Daily check-in"
+                                        }
+                                    )
                                 }
-                            },
-                            modifier = Modifier.testTag(
-                                when (currentDestItem.id) {
-                                    "tasks" -> "add_task_fab"
-                                    "finances" -> "add_transaction_fab"
-                                    "habits" -> "add_habit_fab"
-                                    "notes" -> "add_note_fab"
-                                    "insights" -> "add_checkin_fab"
-                                    else -> "quick_add_fab"
-                                }
-                            )
-                        ) {
-                            Icon(
-                                Icons.Rounded.Add,
-                                contentDescription = when (currentDestItem.id) {
-                                    "tasks" -> "New task"
-                                    "finances" -> "Add expense"
-                                    "habits" -> "New habit"
-                                    "notes" -> "New note"
-                                    "insights" -> "Daily check-in"
-                                    else -> "Quick add"
-                                }
-                            )
+                            }
                         }
                     }
                 }
@@ -667,6 +796,7 @@ private fun AppShell(
                                             data = data,
                                             userName = user?.displayName,
                                             use24Hour = preferences.use24HourTime,
+                                            trailingActions = topBarActions,
                                             onToggleTask = viewModel::toggleTaskComplete,
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onOpenTask = { detailTaskId = it.id },
@@ -678,7 +808,10 @@ private fun AppShell(
                                     composable<TasksRoute> {
                                         TasksScreen(
                                             tasks = data.tasks,
+                                            viewMode = preferences.tasksViewMode,
                                             use24Hour = preferences.use24HourTime,
+                                            showTemplates = showTaskTemplates,
+                                            onDismissTemplates = { showTaskTemplates = false },
                                             onOpenNewTask = {
                                                 editingTaskId = null
                                                 showAddTaskDialog = true
@@ -687,14 +820,9 @@ private fun AppShell(
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onUpdateTask = viewModel::updateTask,
                                             onDeleteTask = viewModel::deleteTask,
-                                            onClearCompleted = viewModel::clearCompletedTasks,
                                             onOpenTask = { detailTaskId = it.id },
                                             onStartFocus = { task ->
                                                 focusTaskId = task.id
-                                                showFocusDialog = true
-                                            },
-                                            onOpenPomodoro = {
-                                                focusTaskId = null
                                                 showFocusDialog = true
                                             },
                                             onApplyTemplate = viewModel::applyTaskTemplate
@@ -714,6 +842,8 @@ private fun AppShell(
                                             transactions = data.transactions,
                                             recurringTransactions = data.recurringTransactions,
                                             budget = data.budget,
+                                            showChartsSheet = showMoneyChartsSheet,
+                                            onDismissChartsSheet = { showMoneyChartsSheet = false },
                                             onAddTransactionClick = {
                                                 editingTxId = null
                                                 showTxForm = true

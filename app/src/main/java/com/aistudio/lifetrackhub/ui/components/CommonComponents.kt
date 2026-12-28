@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,10 +20,37 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Autorenew
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Laptop
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Pause
@@ -103,6 +132,63 @@ fun SectionHeader(
                 Text(actionLabel)
             }
         }
+    }
+}
+
+/**
+ * Maps a habit's name and category to an expressive Material icon.
+ */
+fun habitCategoryIcon(name: String, category: String): ImageVector {
+    val n = name.lowercase(Locale.ROOT)
+    val c = category.lowercase(Locale.ROOT)
+    return when {
+        "water" in n || "hydrat" in n || "drink" in n -> Icons.Outlined.WaterDrop
+        "sleep" in n || "bed" in n || "rest" in n -> Icons.Outlined.Bedtime
+        "run" in n || "walk" in n || "jog" in n || "step" in n || "cardio" in n -> Icons.Outlined.DirectionsRun
+        "gym" in n || "workout" in n || "exercise" in n || "lift" in n || "pushup" in n || "fitness" in n -> Icons.Outlined.FitnessCenter
+        "meditat" in n || "mind" in n || "breath" in n || "yoga" in n || "journal" in n -> Icons.Outlined.SelfImprovement
+        "read" in n || "book" in n || "study" in n || "learn" in n || "revise" in n || "review" in n -> Icons.Outlined.MenuBook
+        "code" in n || "dsa" in n || "leetcode" in n || "program" in n || "practice" in n -> Icons.Outlined.Code
+        "save" in n || "budget" in n || "expense" in n || "spend" in n || "money" in n -> Icons.Outlined.Savings
+        "health" in c || "fitness" in c -> Icons.Outlined.FitnessCenter
+        "study" in c || "learning" in c || "education" in c -> Icons.Outlined.MenuBook
+        "finance" in c || "money" in c -> Icons.Outlined.Savings
+        "mind" in c || "wellness" in c -> Icons.Outlined.SelfImprovement
+        "work" in c || "code" in c || "project" in c -> Icons.Outlined.Code
+        else -> Icons.Outlined.LocalFireDepartment
+    }
+}
+
+/**
+ * Maps a transaction's category and type to an expressive Material icon.
+ */
+fun transactionCategoryIcon(category: String, type: String): ImageVector {
+    val c = category.lowercase(Locale.ROOT)
+    if (type == "income") {
+        return when {
+            "salary" in c || "wage" in c -> Icons.Outlined.WorkOutline
+            "freelance" in c || "gig" in c -> Icons.Outlined.Laptop
+            "allowance" in c || "grant" in c -> Icons.Outlined.CardGiftcard
+            "invest" in c || "saving" in c -> Icons.Outlined.TrendingUp
+            else -> Icons.Outlined.Savings
+        }
+    }
+    return when {
+        "food" in c || "dining" in c -> Icons.Outlined.Restaurant
+        "grocer" in c -> Icons.Outlined.ShoppingCart
+        "housing" in c || "rent" in c -> Icons.Outlined.Home
+        "tuition" in c || "education" in c -> Icons.Outlined.School
+        "book" in c || "suppl" in c -> Icons.Outlined.MenuBook
+        "transport" in c -> Icons.Outlined.DirectionsBus
+        "travel" in c -> Icons.Outlined.Flight
+        "bill" in c || "utilit" in c -> Icons.Outlined.ReceiptLong
+        "mobile" in c || "internet" in c -> Icons.Outlined.Wifi
+        "subscript" in c -> Icons.Outlined.Autorenew
+        "entertain" in c -> Icons.Outlined.Movie
+        "shop" in c -> Icons.Outlined.ShoppingBag
+        "health" in c || "wellness" in c -> Icons.Outlined.FavoriteBorder
+        "fee" in c || "fine" in c -> Icons.Outlined.Gavel
+        else -> Icons.Outlined.Payments
     }
 }
 
@@ -401,6 +487,7 @@ fun EmptyStatePanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskListRow(
     task: TaskItem,
@@ -412,12 +499,33 @@ fun TaskListRow(
     modifier: Modifier = Modifier
 ) {
     val overdue = DateUtils.isTaskOverdue(task)
+    val priorityLower = task.priority.lowercase(Locale.ROOT)
+    val priorityLabel = when (priorityLower) {
+        "urgent" -> "Urgent"
+        "high" -> "High"
+        "low" -> "Low"
+        else -> "Medium"
+    }
+    val priorityTint = when (priorityLower) {
+        "urgent" -> MaterialTheme.colorScheme.error
+        "high" -> MaterialTheme.colorScheme.tertiary
+        "low" -> MaterialTheme.colorScheme.outline
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val checkTint by animateColorAsState(
-        if (task.completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        if (task.completed) MaterialTheme.colorScheme.primary else priorityTint,
         label = "taskCheck"
     )
     val doneSubs = task.subtasks.count { it.completed }
-    val showMeta = task.dueDate.isNotBlank() || task.subtasks.isNotEmpty() || task.priority.lowercase(Locale.ROOT) != "medium"
+    val priorityTextColor = if (task.completed) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        when (priorityLower) {
+            "urgent" -> MaterialTheme.colorScheme.error
+            "high" -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    }
 
     ListItem(
         modifier = modifier
@@ -429,7 +537,11 @@ fun TaskListRow(
             IconButton(onClick = onToggleComplete, modifier = Modifier.testTag("task_toggle_button")) {
                 Icon(
                     imageVector = if (task.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (task.completed) "Mark incomplete" else "Mark complete",
+                    contentDescription = if (task.completed) {
+                        "Mark ${task.title} incomplete"
+                    } else {
+                        "Mark ${task.title} complete, $priorityLabel priority"
+                    },
                     tint = checkTint
                 )
             }
@@ -444,39 +556,52 @@ fun TaskListRow(
                 overflow = TextOverflow.Ellipsis
             )
         },
-        supportingContent = if (showMeta) {
-            {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    if (task.priority.lowercase(Locale.ROOT) != "medium") {
-                        PriorityBadge(task.priority)
-                    }
-                    if (task.dueDate.isNotBlank()) {
-                        Text(
-                            text = buildString {
-                                append(if (task.dueDate == DateUtils.todayString()) "Today" else DateUtils.formatShortDate(task.dueDate))
-                                if (!task.dueTime.isNullOrBlank()) {
-                                    append(" · ")
-                                    append(DateUtils.formatAppTime(task.dueTime, use24Hour))
+        supportingContent = {
+            FlowRow(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 2.dp)
+            ) {
+                Text(
+                    text = priorityLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = priorityTextColor
+                )
+                if (task.dueDate.isNotBlank()) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = buildString {
+                            append(
+                                when (task.dueDate) {
+                                    DateUtils.todayString() -> "Today"
+                                    DateUtils.offsetDateString(1) -> "Tomorrow"
+                                    else -> DateUtils.formatShortDate(task.dueDate)
                                 }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (task.subtasks.isNotEmpty()) {
-                        Text(
-                            text = "$doneSubs/${task.subtasks.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                            )
+                            if (!task.dueTime.isNullOrBlank()) {
+                                append(" · ")
+                                append(DateUtils.formatAppTime(task.dueTime, use24Hour))
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (task.subtasks.isNotEmpty()) {
+                    Text(
+                        text = "· $doneSubs/${task.subtasks.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-        } else null,
+        },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onFocus != null && !task.completed) {

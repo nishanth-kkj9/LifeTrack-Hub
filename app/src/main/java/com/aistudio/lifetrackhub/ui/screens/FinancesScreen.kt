@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,17 +45,20 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,15 +90,16 @@ import com.aistudio.lifetrackhub.domain.RecurringTransactionItem
 import com.aistudio.lifetrackhub.domain.TransactionItem
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
 import com.aistudio.lifetrackhub.ui.components.GroupedListRow
-import com.aistudio.lifetrackhub.ui.components.SectionCard
 import com.aistudio.lifetrackhub.ui.components.SectionHeader
+import com.aistudio.lifetrackhub.ui.components.transactionCategoryIcon
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlin.math.abs
 
 private val MONEY_TABS = listOf(
-    "transactions" to "Transactions",
+    "transactions" to "Activity",
     "budgets" to "Budgets",
     "recurring" to "Recurring"
 )
@@ -105,6 +110,8 @@ fun FinancesScreen(
     transactions: List<TransactionItem>,
     recurringTransactions: List<RecurringTransactionItem>,
     budget: BudgetSettings,
+    showChartsSheet: Boolean,
+    onDismissChartsSheet: () -> Unit,
     onAddTransactionClick: () -> Unit,
     onEditTransaction: (TransactionItem) -> Unit,
     onDeleteTransaction: (String) -> Unit,
@@ -184,6 +191,36 @@ fun FinancesScreen(
         )
     }
 
+    if (showChartsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissChartsSheet,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Spending · ${DateUtils.formatMonthLabel(selectedMonth)}",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (sortedCats.isEmpty()) {
+                    EmptyStatePanel(
+                        icon = Icons.Outlined.PieChart,
+                        title = "No spending yet",
+                        description = "Add expenses this month to see your breakdown chart."
+                    )
+                } else {
+                    SpendingDonutChart(sortedCats = sortedCats, chartColors = chartColors)
+                }
+            }
+        }
+    }
+
     val selectedTabIndex = MONEY_TABS.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
 
     Column(
@@ -191,132 +228,163 @@ fun FinancesScreen(
             .fillMaxSize()
             .testTag("finances_screen")
     ) {
-        // Month switcher
-        Row(
+        // Summary container: month arrows, large "Left to spend", progress bar, "spent of budget"
+        // (or Income, Expense and Balance when no monthly budget is set).
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = { selectedMonth = DateUtils.shiftMonthKey(selectedMonth, -1) },
-                modifier = Modifier.testTag("money_prev_month_button")
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
-            }
-            Text(
-                text = DateUtils.formatMonthLabel(selectedMonth),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            IconButton(
-                onClick = { selectedMonth = DateUtils.shiftMonthKey(selectedMonth, 1) },
-                modifier = Modifier.testTag("money_next_month_button")
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
-            }
-        }
-
-        // Single summary card: income, expense, balance, and budget
-        SectionCard(
-            modifier = Modifier
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 8.dp)
+                .padding(top = 4.dp, bottom = 12.dp)
+                .testTag("money_summary_card"),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Month switcher row inside summary container
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SummaryMetric(
-                        label = "Income",
-                        value = DateUtils.formatCurrencyInr(summary.income),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
+                    IconButton(
+                        onClick = { selectedMonth = DateUtils.shiftMonthKey(selectedMonth, -1) },
+                        modifier = Modifier.testTag("money_prev_month_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
+                    }
+                    Text(
+                        text = DateUtils.formatMonthLabel(selectedMonth),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    SummaryMetric(
-                        label = "Expense",
-                        value = DateUtils.formatCurrencyInr(summary.expense),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SummaryMetric(
-                        label = "Balance",
-                        value = DateUtils.formatCurrencyInr(summary.net),
-                        color = if (summary.net >= 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f)
-                    )
+                    IconButton(
+                        onClick = { selectedMonth = DateUtils.shiftMonthKey(selectedMonth, 1) },
+                        modifier = Modifier.testTag("money_next_month_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
+                    }
                 }
 
                 val hasBudget = budget.monthlyBudget > 0.0
-                val budgetColor = when (budgetStatus.level) {
-                    BudgetLevel.OVER, BudgetLevel.DANGER -> MaterialTheme.colorScheme.error
-                    BudgetLevel.WARN -> MaterialTheme.colorScheme.tertiary
-                    BudgetLevel.OK -> MaterialTheme.colorScheme.primary
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showBudgetDialog = true }
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (hasBudget) {
-                                "Budget · ${DateUtils.formatCurrencyInr(budget.monthlyBudget)}"
-                            } else {
-                                "Monthly budget"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (hasBudget) "${budgetStatus.percent}% used" else "Set budget",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (hasBudget) budgetColor else MaterialTheme.colorScheme.primary
-                        )
+                if (hasBudget) {
+                    val budgetColor = when (budgetStatus.level) {
+                        BudgetLevel.OVER, BudgetLevel.DANGER -> MaterialTheme.colorScheme.error
+                        BudgetLevel.WARN -> MaterialTheme.colorScheme.tertiary
+                        BudgetLevel.OK -> MaterialTheme.colorScheme.primary
                     }
-                    LinearProgressIndicator(
-                        progress = { if (hasBudget) (budgetStatus.percent / 100f).coerceIn(0f, 1f) else 0f },
-                        color = budgetColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                    )
-                    Text(
-                        text = when {
-                            !hasBudget -> "Tap to set monthly and category limits"
-                            budgetStatus.over -> "Over by ${DateUtils.formatCurrencyInr(-budgetStatus.remaining)}"
-                            else -> "${DateUtils.formatCurrencyInr(budgetStatus.remaining)} left · Goal ${DateUtils.formatCurrencyInr(budget.savingsGoal)}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showBudgetDialog = true }
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (budgetStatus.over) "Over budget" else "Left to spend",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = DateUtils.formatCurrencyInr(abs(budgetStatus.remaining)),
+                            style = MaterialTheme.typography.displaySmall,
+                            color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        LinearProgressIndicator(
+                            progress = { (budgetStatus.percent / 100f).coerceIn(0f, 1f) },
+                            color = budgetColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${DateUtils.formatCurrencyInr(summary.expense)} spent of ${DateUtils.formatCurrencyInr(budget.monthlyBudget)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${budgetStatus.percent}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = budgetColor
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showBudgetDialog = true }
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            SummaryMetric(
+                                label = "Income",
+                                value = DateUtils.formatCurrencyInr(summary.income),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SummaryMetric(
+                                label = "Expense",
+                                value = DateUtils.formatCurrencyInr(summary.expense),
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SummaryMetric(
+                                label = "Balance",
+                                value = DateUtils.formatCurrencyInr(summary.net),
+                                color = if (summary.net >= 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Text(
+                            text = "Tap to set a monthly budget",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
 
-        // PrimaryTabRow: Transactions, Budgets, Recurring
-        PrimaryTabRow(
-            selectedTabIndex = selectedTabIndex,
-            containerColor = MaterialTheme.colorScheme.background
+        // Segmented buttons: Activity, Budgets, Recurring
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp)
         ) {
             MONEY_TABS.forEachIndexed { idx, (id, label) ->
-                Tab(
+                SegmentedButton(
                     selected = selectedTabIndex == idx,
                     onClick = { activeTab = id },
-                    text = { Text(label, maxLines = 1) },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = MONEY_TABS.size),
                     modifier = Modifier.testTag("money_tab_$id")
-                )
+                ) {
+                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
 
@@ -433,93 +501,11 @@ fun FinancesScreen(
                     } else {
                         if (sortedCats.isNotEmpty()) {
                             item {
-                                val totalSpent = sortedCats.sumOf { it.value }.coerceAtLeast(1.0)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(120.dp)) {
-                                        Canvas(modifier = Modifier.size(120.dp)) {
-                                            val strokeWidth = 20.dp.toPx()
-                                            val diameter = size.minDimension - strokeWidth
-                                            val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
-                                            val arcSize = Size(diameter, diameter)
-                                            var startAngle = -90f
-                                            sortedCats.take(6).forEachIndexed { idx, (_, amount) ->
-                                                val sweep = ((amount / totalSpent) * 360.0).toFloat().coerceAtLeast(2f)
-                                                drawArc(
-                                                    color = chartColors[idx % chartColors.size],
-                                                    startAngle = startAngle,
-                                                    sweepAngle = (sweep - 2f).coerceAtLeast(1f),
-                                                    useCenter = false,
-                                                    topLeft = topLeft,
-                                                    size = arcSize,
-                                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-                                                )
-                                                startAngle += sweep
-                                            }
-                                            val remainingAngle = (270f - startAngle).coerceAtLeast(0f)
-                                            if (remainingAngle > 1f) {
-                                                drawArc(
-                                                    color = chartColors[6 % chartColors.size].copy(alpha = 0.55f),
-                                                    startAngle = startAngle,
-                                                    sweepAngle = remainingAngle,
-                                                    useCenter = false,
-                                                    topLeft = topLeft,
-                                                    size = arcSize,
-                                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-                                                )
-                                            }
-                                        }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(
-                                                text = "Spent",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = DateUtils.formatCurrencyInr(totalSpent),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                    }
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        sortedCats.take(5).forEachIndexed { idx, (cat, amount) ->
-                                            val pct = ((amount / totalSpent) * 100.0).toInt()
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(10.dp)
-                                                        .clip(RoundedCornerShape(3.dp))
-                                                        .background(chartColors[idx % chartColors.size])
-                                                )
-                                                Text(
-                                                    text = cat,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    modifier = Modifier.weight(1f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "$pct%",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                                SpendingDonutChart(
+                                    sortedCats = sortedCats,
+                                    chartColors = chartColors,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                )
                             }
                         }
 
@@ -702,6 +688,99 @@ private fun SummaryMetric(
     }
 }
 
+@Composable
+private fun SpendingDonutChart(
+    sortedCats: List<Map.Entry<String, Double>>,
+    chartColors: List<Color>,
+    modifier: Modifier = Modifier
+) {
+    val totalSpent = sortedCats.sumOf { it.value }.coerceAtLeast(1.0)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(120.dp)) {
+            Canvas(modifier = Modifier.size(120.dp)) {
+                val strokeWidth = 20.dp.toPx()
+                val diameter = size.minDimension - strokeWidth
+                val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+                val arcSize = Size(diameter, diameter)
+                var startAngle = -90f
+                sortedCats.take(6).forEachIndexed { idx, (_, amount) ->
+                    val sweep = ((amount / totalSpent) * 360.0).toFloat().coerceAtLeast(2f)
+                    drawArc(
+                        color = chartColors[idx % chartColors.size],
+                        startAngle = startAngle,
+                        sweepAngle = (sweep - 2f).coerceAtLeast(1f),
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                    )
+                    startAngle += sweep
+                }
+                val remainingAngle = (270f - startAngle).coerceAtLeast(0f)
+                if (remainingAngle > 1f) {
+                    drawArc(
+                        color = chartColors[6 % chartColors.size].copy(alpha = 0.55f),
+                        startAngle = startAngle,
+                        sweepAngle = remainingAngle,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Spent",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = DateUtils.formatCurrencyInr(totalSpent),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            sortedCats.take(5).forEachIndexed { idx, (cat, amount) ->
+                val pct = ((amount / totalSpent) * 100.0).toInt()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(chartColors[idx % chartColors.size])
+                    )
+                    Text(
+                        text = cat,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$pct%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableTransactionRow(
@@ -717,32 +796,55 @@ private fun SwipeableTransactionRow(
         }
     }
 
+    val isIncome = tx.type == "income"
+    val colorScheme = MaterialTheme.colorScheme
+
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = true,
         backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = "Delete transaction",
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
+            if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colorScheme.errorContainer)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Delete transaction",
+                        tint = colorScheme.onErrorContainer
+                    )
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize())
             }
         }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(colorScheme.surfaceContainerLow)
         ) {
             ListItem(
+                leadingContent = {
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isIncome) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = transactionCategoryIcon(tx.category, tx.type),
+                                contentDescription = null,
+                                tint = if (isIncome) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                },
                 headlineContent = {
                     Text(
                         text = tx.title,
@@ -760,16 +862,16 @@ private fun SwipeableTransactionRow(
                             if (tx.notes.isNotBlank()) append(" · ${tx.notes}")
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
                 trailingContent = {
                     Text(
-                        text = "${if (tx.type == "income") "+" else "-"}${DateUtils.formatCurrencyInr(tx.amount)}",
+                        text = "${if (isIncome) "+" else "-"}${DateUtils.formatCurrencyInr(tx.amount)}",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = if (tx.type == "income") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        color = if (isIncome) colorScheme.primary else colorScheme.onSurface
                     )
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
