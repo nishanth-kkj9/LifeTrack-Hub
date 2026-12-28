@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -110,30 +110,66 @@ private val ESTIMATE_OPTIONS = listOf(15, 25, 45, 60, 90)
 @Composable
 fun TaskFormScreen(
     initial: TaskItem? = null,
+    prefill: TaskItem? = null,
     use24Hour: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (TaskItem) -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
+    val seed = initial ?: prefill
+    val formKey = initial?.id ?: "new"
+    val initialTitle = seed?.title.orEmpty()
+    val initialDueDate = if (seed == null) DateUtils.todayString() else seed.dueDate
+    val initialDueTime = seed?.dueTime.orEmpty()
+    val initialDescription = seed?.description.orEmpty()
+    val initialCategory = seed?.category ?: "personal"
+    val initialPriority = seed?.priority ?: "medium"
+    val initialRecurring = seed?.recurring ?: "none"
+    val initialStatus = seed?.status ?: "todo"
+    val initialEstimate = seed?.estimatedMinutes
+    val initialNotes = seed?.notes.orEmpty()
 
-    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var dueDate by rememberSaveable(initial?.id) {
-        mutableStateOf(
-            if (initial == null) DateUtils.todayString() else initial.dueDate
-        )
-    }
-    var dueTime by rememberSaveable(initial?.id) { mutableStateOf(initial?.dueTime.orEmpty()) }
-    var showMoreOptions by rememberSaveable(initial?.id) { mutableStateOf(false) }
+    var title by rememberSaveable(formKey) { mutableStateOf(initialTitle) }
+    var dueDate by rememberSaveable(formKey) { mutableStateOf(initialDueDate) }
+    var dueTime by rememberSaveable(formKey) { mutableStateOf(initialDueTime) }
+    var showMoreOptions by rememberSaveable(formKey) { mutableStateOf(prefill != null) }
 
-    var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
-    var category by rememberSaveable(initial?.id) { mutableStateOf(initial?.category ?: "personal") }
-    var priority by rememberSaveable(initial?.id) { mutableStateOf(initial?.priority ?: "medium") }
-    var recurring by rememberSaveable(initial?.id) { mutableStateOf(initial?.recurring ?: "none") }
-    var status by rememberSaveable(initial?.id) { mutableStateOf(initial?.status ?: "todo") }
-    var estimatedMinutes by rememberSaveable(initial?.id) { mutableStateOf(initial?.estimatedMinutes) }
-    var notes by rememberSaveable(initial?.id) { mutableStateOf(initial?.notes.orEmpty()) }
+    var description by rememberSaveable(formKey) { mutableStateOf(initialDescription) }
+    var category by rememberSaveable(formKey) { mutableStateOf(initialCategory) }
+    var priority by rememberSaveable(formKey) { mutableStateOf(initialPriority) }
+    var recurring by rememberSaveable(formKey) { mutableStateOf(initialRecurring) }
+    var status by rememberSaveable(formKey) { mutableStateOf(initialStatus) }
+    var estimatedMinutes by rememberSaveable(formKey) { mutableStateOf(initialEstimate) }
+    var notes by rememberSaveable(formKey) { mutableStateOf(initialNotes) }
 
     var showDatePicker by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = title != initialTitle ||
+        dueDate != initialDueDate ||
+        dueTime != initialDueTime ||
+        description != initialDescription ||
+        category != initialCategory ||
+        priority != initialPriority ||
+        recurring != initialRecurring ||
+        status != initialStatus ||
+        estimatedMinutes != initialEstimate ||
+        notes != initialNotes
+
+    BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
+
+    val requestDismiss = {
+        if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
+    }
+
+    if (showDiscardDialog) {
+        DiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onDismiss()
+            }
+        )
+    }
     var showTimePicker by remember { mutableStateOf(false) }
 
     fun saveTask() {
@@ -240,7 +276,7 @@ fun TaskFormScreen(
                 title = { Text(if (initial == null) "New task" else "Edit task") },
                 navigationIcon = {
                     IconButton(
-                        onClick = onDismiss,
+                        onClick = requestDismiss,
                         modifier = Modifier.testTag("task_form_close_button")
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -263,9 +299,9 @@ fun TaskFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp)
         ) {
             // Primary fields: title and due date first

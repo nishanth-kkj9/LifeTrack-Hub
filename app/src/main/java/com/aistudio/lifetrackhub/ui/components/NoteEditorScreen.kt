@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun NoteEditorScreen(
     initial: QuickNote?,
+    prefill: QuickNote? = null,
     existingCategories: List<String>,
     onDismiss: () -> Unit,
     onSave: (QuickNote) -> Unit,
@@ -67,18 +68,39 @@ fun NoteEditorScreen(
     onToggleArchive: ((String) -> Unit)? = null,
     onDelete: ((String) -> Unit)? = null
 ) {
-    BackHandler(onBack = onDismiss)
-
     val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val seed = initial ?: prefill
+    val formKey = initial?.id ?: "new"
+    val initialTitle = seed?.title.orEmpty()
+    val initialContent = seed?.content.orEmpty()
+    val initialCategory = seed?.category ?: "General"
 
-    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var content by rememberSaveable(initial?.id) { mutableStateOf(initial?.content.orEmpty()) }
-    var category by rememberSaveable(initial?.id) { mutableStateOf(initial?.category ?: "General") }
-    var customCat by rememberSaveable(initial?.id) { mutableStateOf("") }
+    var title by rememberSaveable(formKey) { mutableStateOf(initialTitle) }
+    var content by rememberSaveable(formKey) { mutableStateOf(initialContent) }
+    var category by rememberSaveable(formKey) { mutableStateOf(initialCategory) }
+    var customCat by rememberSaveable(formKey) { mutableStateOf("") }
     var catError by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = title != initialTitle || content != initialContent || category != initialCategory
+    BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
+
+    val requestDismiss = {
+        if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
+    }
+
+    if (showDiscardDialog) {
+        DiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onDismiss()
+            }
+        )
+    }
 
     val allCats = remember(existingCategories, category) { (existingCategories + category).distinct() }
 
@@ -118,7 +140,7 @@ fun NoteEditorScreen(
             TopAppBar(
                 title = { Text(if (initial == null) "New note" else "Edit note") },
                 navigationIcon = {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = requestDismiss) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -194,9 +216,9 @@ fun NoteEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

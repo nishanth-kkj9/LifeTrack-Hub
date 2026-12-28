@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,26 +78,49 @@ import java.time.ZoneOffset
 @Composable
 fun HabitFormScreen(
     initial: HabitItem? = null,
+    prefill: HabitItem? = null,
     onDismiss: () -> Unit,
     onSave: (HabitItem) -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-
-    var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
-    var category by rememberSaveable(initial?.id) {
-        mutableStateOf(initial?.category ?: HabitScoringEngine.CATEGORIES.firstOrNull() ?: "Personal")
+    val seed = initial ?: prefill
+    val formKey = initial?.id ?: "new"
+    val initialName = seed?.name.orEmpty()
+    val initialCategory = seed?.category ?: HabitScoringEngine.CATEGORIES.firstOrNull() ?: "Personal"
+    val initialSchedule = seed?.scheduleType ?: "daily"
+    val initialTarget = seed?.targetDaysPerWeek ?: 5
+    val initialCustomDays = if (seed != null && seed.customDays.isNotEmpty()) {
+        seed.customDays.joinToString(",")
+    } else {
+        "1,2,3,4,5"
     }
-    var scheduleType by rememberSaveable(initial?.id) { mutableStateOf(initial?.scheduleType ?: "daily") }
-    var targetPerWeek by rememberSaveable(initial?.id) { mutableIntStateOf(initial?.targetDaysPerWeek ?: 5) }
-    var customDaysStr by rememberSaveable(initial?.id) {
-        mutableStateOf(
-            if (initial != null && initial.customDays.isNotEmpty()) {
-                initial.customDays.joinToString(",")
-            } else {
-                "1,2,3,4,5"
+
+    var name by rememberSaveable(formKey) { mutableStateOf(initialName) }
+    var category by rememberSaveable(formKey) { mutableStateOf(initialCategory) }
+    var scheduleType by rememberSaveable(formKey) { mutableStateOf(initialSchedule) }
+    var targetPerWeek by rememberSaveable(formKey) { mutableIntStateOf(initialTarget) }
+    var customDaysStr by rememberSaveable(formKey) { mutableStateOf(initialCustomDays) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = name != initialName ||
+        category != initialCategory ||
+        scheduleType != initialSchedule ||
+        targetPerWeek != initialTarget ||
+        customDaysStr != initialCustomDays
+
+    BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
+
+    val requestDismiss = {
+        if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
+    }
+
+    if (showDiscardDialog) {
+        DiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onDismiss()
             }
         )
     }
@@ -140,7 +163,7 @@ fun HabitFormScreen(
             TopAppBar(
                 title = { Text(if (initial == null) "New habit" else "Edit habit") },
                 navigationIcon = {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = requestDismiss) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -161,9 +184,9 @@ fun HabitFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -253,8 +276,6 @@ fun HabitDetailScreen(
     onAddVacation: (String, String, String) -> Unit,
     onDelete: () -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-
     val today = remember { LocalDate.now() }
     val todayStr = today.toString()
     val analysis = remember(habit, todayStr) { HabitScoringEngine.analyze(habit, todayStr) }
@@ -338,9 +359,9 @@ fun HabitDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

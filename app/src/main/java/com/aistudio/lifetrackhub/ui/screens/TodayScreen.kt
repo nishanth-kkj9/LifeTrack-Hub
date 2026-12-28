@@ -301,7 +301,11 @@ fun TodayScreen(
                 }
             } else {
                 itemsIndexed(upNextTasks, key = { _, it -> "task_${it.id}" }) { index, task ->
-                    GroupedListRow(index = index, count = upNextTasks.size) {
+                    GroupedListRow(
+                        index = index,
+                        count = upNextTasks.size,
+                        modifier = Modifier.animateItem()
+                    ) {
                         TaskListRow(
                             task = task,
                             use24Hour = use24Hour,

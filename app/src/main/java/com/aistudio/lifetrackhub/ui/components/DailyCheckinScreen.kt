@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,20 +66,57 @@ fun DailyCheckinScreen(
     onDismiss: () -> Unit,
     onSave: (DailyLifeMetric) -> Unit
 ) {
-    BackHandler { onDismiss() }
-
     val keyId = initial?.id ?: "new-$date"
-    var sleep by rememberSaveable(keyId) { mutableFloatStateOf((initial?.sleepHours ?: 7.0).toFloat()) }
-    var mood by rememberSaveable(keyId) { mutableIntStateOf(initial?.moodLevel ?: 4) }
-    var energy by rememberSaveable(keyId) { mutableIntStateOf(initial?.energyLevel ?: 4) }
-    var stress by rememberSaveable(keyId) { mutableIntStateOf(initial?.stressLevel ?: 2) }
-    var water by rememberSaveable(keyId) { mutableFloatStateOf((initial?.waterLitres ?: 2.0).toFloat()) }
-    var focus by rememberSaveable(keyId) { mutableFloatStateOf((initial?.focusHours ?: 3.0).toFloat()) }
-    var steps by rememberSaveable(keyId) { mutableStateOf(initial?.stepsCount?.toString().orEmpty()) }
-    var screenTime by rememberSaveable(keyId) { mutableStateOf(initial?.screenTimeHours?.toString().orEmpty()) }
-    var workout by rememberSaveable(keyId) { mutableStateOf(initial?.workoutDone ?: false) }
-    var notes by rememberSaveable(keyId) { mutableStateOf(initial?.journalNotes.orEmpty()) }
+    val initialSleep = (initial?.sleepHours ?: 7.0).toFloat()
+    val initialMood = initial?.moodLevel ?: 4
+    val initialEnergy = initial?.energyLevel ?: 4
+    val initialStress = initial?.stressLevel ?: 2
+    val initialWater = (initial?.waterLitres ?: 2.0).toFloat()
+    val initialFocus = (initial?.focusHours ?: 3.0).toFloat()
+    val initialSteps = initial?.stepsCount?.toString().orEmpty()
+    val initialScreenTime = initial?.screenTimeHours?.toString().orEmpty()
+    val initialWorkout = initial?.workoutDone ?: false
+    val initialNotes = initial?.journalNotes.orEmpty()
+
+    var sleep by rememberSaveable(keyId) { mutableFloatStateOf(initialSleep) }
+    var mood by rememberSaveable(keyId) { mutableIntStateOf(initialMood) }
+    var energy by rememberSaveable(keyId) { mutableIntStateOf(initialEnergy) }
+    var stress by rememberSaveable(keyId) { mutableIntStateOf(initialStress) }
+    var water by rememberSaveable(keyId) { mutableFloatStateOf(initialWater) }
+    var focus by rememberSaveable(keyId) { mutableFloatStateOf(initialFocus) }
+    var steps by rememberSaveable(keyId) { mutableStateOf(initialSteps) }
+    var screenTime by rememberSaveable(keyId) { mutableStateOf(initialScreenTime) }
+    var workout by rememberSaveable(keyId) { mutableStateOf(initialWorkout) }
+    var notes by rememberSaveable(keyId) { mutableStateOf(initialNotes) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = sleep != initialSleep ||
+        mood != initialMood ||
+        energy != initialEnergy ||
+        stress != initialStress ||
+        water != initialWater ||
+        focus != initialFocus ||
+        steps != initialSteps ||
+        screenTime != initialScreenTime ||
+        workout != initialWorkout ||
+        notes != initialNotes
+
+    BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
+
+    val requestDismiss = {
+        if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
+    }
+
+    if (showDiscardDialog) {
+        DiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onDismiss()
+            }
+        )
+    }
 
     if (showDatePicker) {
         val initialMillis = (DateUtils.parseDate(date) ?: LocalDate.now())
@@ -125,7 +163,7 @@ fun DailyCheckinScreen(
                 title = { Text("Daily check-in") },
                 navigationIcon = {
                     IconButton(
-                        onClick = onDismiss,
+                        onClick = requestDismiss,
                         modifier = Modifier.testTag("close_checkin_button")
                     ) {
                         Icon(Icons.Outlined.Close, contentDescription = "Close")
@@ -167,7 +205,7 @@ fun DailyCheckinScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
+                .consumeWindowInsets(innerPadding)
                 .imePadding(),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {

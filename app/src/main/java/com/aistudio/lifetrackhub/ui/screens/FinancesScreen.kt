@@ -451,7 +451,11 @@ fun FinancesScreen(
                                 SectionHeader(title = g.label)
                             }
                             itemsIndexed(g.items, key = { _, it -> it.id }) { index, tx ->
-                                GroupedListRow(index = index, count = g.items.size) {
+                                GroupedListRow(
+                                    index = index,
+                                    count = g.items.size,
+                                    modifier = Modifier.animateItem()
+                                ) {
                                     SwipeableTransactionRow(
                                         tx = tx,
                                         onClick = { onEditTransaction(tx) },
@@ -529,7 +533,11 @@ fun FinancesScreen(
                                 else -> (spent / maxSpent).toFloat().coerceIn(0f, 1f)
                             }
                             val barColor = if (over) MaterialTheme.colorScheme.error else chartColors[idx % chartColors.size]
-                            GroupedListRow(index = index, count = budgetCategoryKeys.size) {
+                            GroupedListRow(
+                                index = index,
+                                count = budgetCategoryKeys.size,
+                                modifier = Modifier.animateItem()
+                            ) {
                                 ListItem(
                                     headlineContent = {
                                         Row(
@@ -594,7 +602,11 @@ fun FinancesScreen(
                         }
                     } else {
                         itemsIndexed(activeRecurring, key = { _, it -> "rec-${it.id}" }) { index, r ->
-                            GroupedListRow(index = index, count = activeRecurring.size) {
+                            GroupedListRow(
+                                index = index,
+                                count = activeRecurring.size,
+                                modifier = Modifier.animateItem()
+                            ) {
                                 ListItem(
                                     headlineContent = { Text(r.title, style = MaterialTheme.typography.bodyLarge) },
                                     supportingContent = {
@@ -632,7 +644,11 @@ fun FinancesScreen(
                             SectionHeader(title = "Upcoming in 30 days")
                         }
                         itemsIndexed(upcomingBills, key = { _, it -> "bill-${it.key}" }) { index, b ->
-                            GroupedListRow(index = index, count = upcomingBills.size) {
+                            GroupedListRow(
+                                index = index,
+                                count = upcomingBills.size,
+                                modifier = Modifier.animateItem()
+                            ) {
                                 ListItem(
                                     headlineContent = { Text(b.title, style = MaterialTheme.typography.bodyLarge) },
                                     supportingContent = {

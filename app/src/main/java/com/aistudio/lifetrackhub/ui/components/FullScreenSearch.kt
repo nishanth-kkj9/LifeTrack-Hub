@@ -60,8 +60,6 @@ fun FullScreenSearch(
     onOpenNote: (QuickNote) -> Unit,
     onOpenTransaction: (TransactionItem) -> Unit
 ) {
-    BackHandler { onDismiss() }
-
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
 

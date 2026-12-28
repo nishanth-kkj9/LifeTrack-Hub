@@ -33,4 +33,17 @@
     <string name="error_generic">Something went wrong. Please try again.</string>
     <string name="error_google_config">Google Sign-In configuration is missing.</string>
     <string name="error_no_activity">Unable to launch Google Sign-In without an Activity.</string>
+    <string name="shortcut_new_task_short">New task</string>
+    <string name="shortcut_new_task_long">Create a new task</string>
+    <string name="shortcut_add_expense_short">Add expense</string>
+    <string name="shortcut_add_expense_long">Log a new expense</string>
+    <string name="shortcut_new_note_short">New note</string>
+    <string name="shortcut_new_note_long">Create a new note</string>
+    <string name="notif_action_mark_first_done">Mark first done</string>
+    <string name="notif_action_snooze_1h">Snooze 1 hour</string>
+    <string name="widget_title">Today\'s tasks</string>
+    <string name="widget_description">Shows today\'s first 3 open tasks with a quick add button.</string>
+    <string name="widget_empty">All clear for today</string>
+    <string name="widget_add_task_cd">Add a new task</string>
+    <string name="widget_overdue_prefix">Overdue</string>
 </resources>

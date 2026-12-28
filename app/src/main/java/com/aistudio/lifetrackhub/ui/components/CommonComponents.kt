@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -960,4 +961,26 @@ fun PomodoroFocusDialog(
             }
         }
     }
+}
+
+@Composable
+fun DiscardChangesDialog(
+    onKeepEditing: () -> Unit,
+    onDiscard: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onKeepEditing,
+        title = { Text("Discard changes?") },
+        text = { Text("You have unsaved changes. Are you sure you want to leave?") },
+        confirmButton = {
+            TextButton(onClick = onDiscard) {
+                Text("Discard")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onKeepEditing) {
+                Text("Keep editing")
+            }
+        }
+    )
 }

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_task"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_task"
+        android:shortcutShortLabel="@string/shortcut_new_task_short"
+        android:shortcutLongLabel="@string/shortcut_new_task_long">
+        <intent
+            android:action="com.aistudio.lifetrackhub.action.NEW_TASK"
+            android:targetPackage="com.aistudio.lifetrackhub.xkqmpz"
+            android:targetClass="com.aistudio.lifetrackhub.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutShortLabel="@string/shortcut_add_expense_short"
+        android:shortcutLongLabel="@string/shortcut_add_expense_long">
+        <intent
+            android:action="com.aistudio.lifetrackhub.action.ADD_EXPENSE"
+            android:targetPackage="com.aistudio.lifetrackhub.xkqmpz"
+            android:targetClass="com.aistudio.lifetrackhub.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="new_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/shortcut_new_note_short"
+        android:shortcutLongLabel="@string/shortcut_new_note_long">
+        <intent
+            android:action="com.aistudio.lifetrackhub.action.NEW_NOTE"
+            android:targetPackage="com.aistudio.lifetrackhub.xkqmpz"
+            android:targetClass="com.aistudio.lifetrackhub.MainActivity" />
+    </shortcut>
+</shortcuts>

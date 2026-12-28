@@ -8,6 +8,7 @@ import com.aistudio.lifetrackhub.data.local.LifeTrackDatabase
 import com.aistudio.lifetrackhub.data.local.RoomLocalDataSource
 import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
 import com.aistudio.lifetrackhub.data.sync.LifeTrackSyncWorker
+import com.aistudio.lifetrackhub.widget.TodayTasksWidgetProvider
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -42,6 +43,8 @@ class LifeTrackApplication : Application() {
         preferencesStore = LocalPreferencesStore(this)
         LifeTrackSyncWorker.schedulePeriodicSync(this)
         LifeTrackReminderWorker.ensureChannel(this)
+        TodayTasksWidgetProvider.scheduleMidnightRefresh(this)
+        TodayTasksWidgetProvider.refreshAll(this)
         appScope.launch {
             val prefs = runCatching { preferencesStore.preferences.first() }.getOrNull()
             if (prefs?.taskRemindersEnabled == true) {

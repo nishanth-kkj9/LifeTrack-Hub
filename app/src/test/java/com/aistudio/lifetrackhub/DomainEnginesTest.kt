@@ -185,9 +185,26 @@ class DomainEnginesTest {
         val digest = ReminderDigestBuilder.build(busy, todayStr = today)
         assertTrue(digest.hasActionableItems)
         assertEquals("1 overdue task to review", digest.title)
+        assertEquals("1", digest.firstTaskId)
+        assertEquals("Submit Lab", digest.firstTaskTitle)
+        assertTrue(digest.body.contains("Submit Lab"))
         assertTrue(digest.body.contains("1 overdue"))
         assertTrue(digest.body.contains("1 due today"))
         assertTrue(digest.body.contains("1 habit left"))
+
+        val widgetTasks = ReminderDigestBuilder.pickTodayOpenTasks(
+            tasks = listOf(
+                TaskItem(id = "future", title = "Future Task", dueDate = "2026-12-25"),
+                TaskItem(id = "today_low", title = "Today Low", dueDate = today, priority = "low", dueTime = "14:00"),
+                TaskItem(id = "today_early", title = "Today Early", dueDate = today, priority = "medium", dueTime = "09:00"),
+                TaskItem(id = "overdue", title = "Overdue", dueDate = "2026-12-19", priority = "low"),
+                TaskItem(id = "today_late", title = "Today Late", dueDate = today, priority = "urgent", dueTime = "18:00"),
+                TaskItem(id = "done", title = "Done", dueDate = today, completed = true)
+            ),
+            todayStr = today,
+            limit = 3
+        )
+        assertEquals(listOf("overdue", "today_early", "today_low"), widgetTasks.map { it.id })
     }
 
     // ---------- TaskFilterSortEngine ----------

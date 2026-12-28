@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.aistudio.lifetrackhub.AppIntents
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,7 +88,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,13 +103,18 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import androidx.work.ExistingPeriodicWorkPolicy
 import com.aistudio.lifetrackhub.data.AuthMode
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
 import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
 import com.aistudio.lifetrackhub.domain.DateUtils
+import com.aistudio.lifetrackhub.domain.HabitItem
+import com.aistudio.lifetrackhub.domain.QuickNote
 import com.aistudio.lifetrackhub.domain.SampleData
+import com.aistudio.lifetrackhub.domain.TaskItem
+import com.aistudio.lifetrackhub.domain.TransactionItem
 import com.aistudio.lifetrackhub.domain.UiState
 import com.aistudio.lifetrackhub.ui.components.AuthScreen
 import com.aistudio.lifetrackhub.ui.components.DailyCheckinScreen
@@ -148,6 +156,13 @@ import kotlinx.serialization.Serializable
 @Serializable data object NotesRoute
 @Serializable data object InsightsRoute
 @Serializable data object SettingsRoute
+@Serializable data class TaskFormRoute(val taskId: String? = null)
+@Serializable data class TransactionFormRoute(val txId: String? = null)
+@Serializable data class HabitFormRoute(val habitId: String? = null)
+@Serializable data class HabitDetailRoute(val habitId: String)
+@Serializable data class NoteEditorRoute(val noteId: String? = null)
+@Serializable data class DailyCheckinRoute(val date: String)
+@Serializable data object SearchRoute
 
 private data class NavDest(
     val id: String,
@@ -193,6 +208,8 @@ private fun routeIdFromString(id: String): Any = when (id) {
 
 @Composable
 fun AppNavigation(
+    launchAction: String? = null,
+    onLaunchActionHandled: () -> Unit = {},
     onPreferencesChanged: (AppPreferences) -> Unit
 ) {
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
@@ -229,6 +246,8 @@ fun AppNavigation(
             AppShell(
                 user = user,
                 viewModel = vm,
+                launchAction = launchAction,
+                onLaunchActionHandled = onLaunchActionHandled,
                 onPreferencesChanged = onPreferencesChanged
             )
         }
@@ -240,6 +259,8 @@ fun AppNavigation(
 private fun AppShell(
     user: FirebaseUser?,
     viewModel: LifeTrackViewModel,
+    launchAction: String?,
+    onLaunchActionHandled: () -> Unit,
     onPreferencesChanged: (AppPreferences) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -337,48 +358,79 @@ private fun AppShell(
         }
     }
 
-    var showCommandPalette by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    fun lightHaptic() = haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    fun toggleTaskWithHaptic(taskId: String) {
+        lightHaptic()
+        viewModel.toggleTaskComplete(taskId)
+    }
+    fun toggleHabitWithHaptic(habitId: String, dateStr: String = DateUtils.todayString()) {
+        lightHaptic()
+        viewModel.toggleHabitDate(habitId, dateStr)
+    }
+
     var showQuickAddSheet by rememberSaveable { mutableStateOf(false) }
-    var showAddTaskDialog by rememberSaveable { mutableStateOf(false) }
-    var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showTxForm by rememberSaveable { mutableStateOf(false) }
-    var editingTxId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showHabitForm by rememberSaveable { mutableStateOf(false) }
-    var editingHabitId by rememberSaveable { mutableStateOf<String?>(null) }
-    var detailHabitId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showNoteEditor by rememberSaveable { mutableStateOf(false) }
-    var editingNoteId by rememberSaveable { mutableStateOf<String?>(null) }
-    var editingCheckinDate by rememberSaveable { mutableStateOf<String?>(null) }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFocusDialog by rememberSaveable { mutableStateOf(false) }
     var focusTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTaskTemplates by rememberSaveable { mutableStateOf(false) }
     var showMoneyChartsSheet by rememberSaveable { mutableStateOf(false) }
+    var taskPrefill by remember { mutableStateOf<TaskItem?>(null) }
+    var txPrefill by remember { mutableStateOf<TransactionItem?>(null) }
+    var habitPrefill by remember { mutableStateOf<HabitItem?>(null) }
+    var notePrefill by remember { mutableStateOf<QuickNote?>(null) }
+
+    val isFullScreenRoute = currentDest?.hasRoute<TaskFormRoute>() == true ||
+        currentDest?.hasRoute<TransactionFormRoute>() == true ||
+        currentDest?.hasRoute<HabitFormRoute>() == true ||
+        currentDest?.hasRoute<HabitDetailRoute>() == true ||
+        currentDest?.hasRoute<NoteEditorRoute>() == true ||
+        currentDest?.hasRoute<DailyCheckinRoute>() == true ||
+        currentDest?.hasRoute<SearchRoute>() == true
 
     val currentData = (uiState as? UiState.Success)?.data
-    val editingTask = currentData?.tasks?.firstOrNull { it.id == editingTaskId && it.active }
-    val editingTx = currentData?.transactions?.firstOrNull { it.id == editingTxId && it.active }
-    val editingHabit = currentData?.habits?.firstOrNull { it.id == editingHabitId && it.active }
-    val detailHabit = currentData?.habits?.firstOrNull { it.id == detailHabitId && it.active }
-    val editingNote = currentData?.notes?.firstOrNull { it.id == editingNoteId && it.active }
+    val isDataReady = currentData != null
+
+    LaunchedEffect(launchAction, isDataReady) {
+        val action = launchAction ?: return@LaunchedEffect
+        if (!isDataReady) return@LaunchedEffect
+        showQuickAddSheet = false
+        detailTaskId = null
+        showFocusDialog = false
+        showTaskTemplates = false
+        showMoneyChartsSheet = false
+        when (action) {
+            AppIntents.ACTION_OPEN_TASKS -> navigateSingleTop(TasksRoute)
+            AppIntents.ACTION_NEW_TASK -> {
+                taskPrefill = null
+                navController.navigate(TaskFormRoute(null)) { launchSingleTop = true }
+            }
+            AppIntents.ACTION_ADD_EXPENSE -> {
+                txPrefill = null
+                navController.navigate(TransactionFormRoute(null)) { launchSingleTop = true }
+            }
+            AppIntents.ACTION_NEW_NOTE -> {
+                notePrefill = null
+                navController.navigate(NoteEditorRoute(null)) { launchSingleTop = true }
+            }
+        }
+        onLaunchActionHandled()
+    }
     val detailTask = currentData?.tasks?.firstOrNull { it.id == detailTaskId && it.active }
     val focusTask = currentData?.tasks?.firstOrNull { it.id == focusTaskId && it.active }
-    val isTaskFormOpen = showAddTaskDialog || editingTask != null
-    val isTxFormOpen = showTxForm || editingTx != null
-    val isHabitFormOpen = showHabitForm || editingHabit != null
-    val isHabitDetailOpen = detailHabit != null
-    val isNoteEditorOpen = showNoteEditor || editingNote != null
-    val isCheckinOpen = editingCheckinDate != null
-    val isFullScreenFormOpen = isTaskFormOpen || isTxFormOpen || isHabitFormOpen || isHabitDetailOpen || isNoteEditorOpen || isCheckinOpen || showCommandPalette
 
-    if (detailTask != null && !isFullScreenFormOpen) {
+    if (detailTask != null && !isFullScreenRoute) {
         TaskDetailDialog(
             task = detailTask,
             use24Hour = preferences.use24HourTime,
             onDismiss = { detailTaskId = null },
             onToggleSubtask = { subId -> viewModel.toggleSubtask(detailTask.id, subId) },
             onAddSubtask = { title -> viewModel.addSubtask(detailTask.id, title) },
-            onEdit = { editingTaskId = detailTask.id; detailTaskId = null },
+            onEdit = {
+                val id = detailTask.id
+                detailTaskId = null
+                navController.navigate(TaskFormRoute(id)) { launchSingleTop = true }
+            },
             onStartFocus = {
                 focusTaskId = detailTask.id
                 showFocusDialog = true
@@ -397,6 +449,7 @@ private fun AppShell(
                 focusTaskId = null
             },
             onCompleteSession = { mode, mins ->
+                lightHaptic()
                 viewModel.logPomodoroSession(
                     taskId = activeFocusTask?.id,
                     taskTitle = activeFocusTask?.title ?: "General Focus Session",
@@ -413,12 +466,38 @@ private fun AppShell(
             use24Hour = preferences.use24HourTime,
             onDismiss = { showQuickAddSheet = false },
             onAddTask = { task ->
+                lightHaptic()
                 viewModel.addTask(task)
                 maybeRequestNotificationPermissionForTask(task.dueDate)
             },
-            onAddTransaction = viewModel::addTransaction,
-            onAddHabit = viewModel::addHabit,
-            onAddNote = viewModel::addNote
+            onAddTransaction = { tx ->
+                lightHaptic()
+                viewModel.addTransaction(tx)
+            },
+            onAddHabit = { habit ->
+                lightHaptic()
+                viewModel.addHabit(habit)
+            },
+            onAddNote = { note ->
+                lightHaptic()
+                viewModel.addNote(note)
+            },
+            onOpenTaskForm = { draft ->
+                taskPrefill = draft
+                navController.navigate(TaskFormRoute(null)) { launchSingleTop = true }
+            },
+            onOpenTransactionForm = { draft ->
+                txPrefill = draft
+                navController.navigate(TransactionFormRoute(null)) { launchSingleTop = true }
+            },
+            onOpenHabitForm = { draft ->
+                habitPrefill = draft
+                navController.navigate(HabitFormRoute(null)) { launchSingleTop = true }
+            },
+            onOpenNoteForm = { draft ->
+                notePrefill = draft
+                navController.navigate(NoteEditorRoute(null)) { launchSingleTop = true }
+            }
         )
     }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -437,7 +516,7 @@ private fun AppShell(
         }
 
         Row(modifier = Modifier.fillMaxSize()) {
-            if (useRail) {
+            if (useRail && !isFullScreenRoute) {
                 NavigationRail(modifier = Modifier.testTag("navigation_rail")) {
                     ALL_DESTS.forEach { dest ->
                         val selected = currentDestItem.id == dest.id
@@ -464,7 +543,7 @@ private fun AppShell(
             val completedTaskCount = currentData?.tasks?.count { it.active && it.completed } ?: 0
             val topBarActions: @Composable RowScope.() -> Unit = {
                 IconButton(
-                    onClick = { showCommandPalette = true },
+                    onClick = { navController.navigate(SearchRoute) { launchSingleTop = true } },
                     modifier = Modifier.testTag("search_button")
                 ) {
                     Icon(Icons.Outlined.Search, contentDescription = "Search")
@@ -615,13 +694,13 @@ private fun AppShell(
                     }
                 }
             }
-            val hideTopBar = currentDestItem.id == "today" && currentData != null
+            val hideTopBar = isFullScreenRoute || (currentDestItem.id == "today" && currentData != null)
 
             Scaffold(
                 modifier = Modifier
                     .weight(1f)
                     .then(if (hideTopBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)),
-                contentWindowInsets = WindowInsets.navigationBars,
+                contentWindowInsets = if (isFullScreenRoute) WindowInsets(0) else WindowInsets.navigationBars,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     if (!hideTopBar) {
@@ -660,7 +739,7 @@ private fun AppShell(
                     }
                 },
                 bottomBar = {
-                    if (!useRail) {
+                    if (!useRail && !isFullScreenRoute) {
                         NavigationBar(modifier = Modifier.testTag("bottom_nav_bar")) {
                             BOTTOM_BAR_DESTS.forEach { dest ->
                                 val isMoreTab = dest.route == MoreRoute
@@ -700,7 +779,7 @@ private fun AppShell(
                     }
                 },
                 floatingActionButton = {
-                    if (currentData != null && !isFullScreenFormOpen && currentDestItem.id in setOf("today", "tasks", "finances", "habits", "notes", "insights")) {
+                    if (currentData != null && !isFullScreenRoute && currentDestItem.id in setOf("today", "tasks", "finances", "habits", "notes", "insights")) {
                         when (currentDestItem.id) {
                             "today" -> {
                                 ExtendedFloatingActionButton(
@@ -713,8 +792,8 @@ private fun AppShell(
                             "finances" -> {
                                 ExtendedFloatingActionButton(
                                     onClick = {
-                                        editingTxId = null
-                                        showTxForm = true
+                                        txPrefill = null
+                                        navController.navigate(TransactionFormRoute(null)) { launchSingleTop = true }
                                     },
                                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                                     text = { Text("Add expense") },
@@ -726,19 +805,19 @@ private fun AppShell(
                                     onClick = {
                                         when (currentDestItem.id) {
                                             "tasks" -> {
-                                                editingTaskId = null
-                                                showAddTaskDialog = true
+                                                taskPrefill = null
+                                                navController.navigate(TaskFormRoute(null)) { launchSingleTop = true }
                                             }
                                             "habits" -> {
-                                                editingHabitId = null
-                                                showHabitForm = true
+                                                habitPrefill = null
+                                                navController.navigate(HabitFormRoute(null)) { launchSingleTop = true }
                                             }
                                             "notes" -> {
-                                                editingNoteId = null
-                                                showNoteEditor = true
+                                                notePrefill = null
+                                                navController.navigate(NoteEditorRoute(null)) { launchSingleTop = true }
                                             }
                                             "insights" -> {
-                                                editingCheckinDate = DateUtils.todayString()
+                                                navController.navigate(DailyCheckinRoute(DateUtils.todayString())) { launchSingleTop = true }
                                             }
                                         }
                                     },
@@ -772,7 +851,13 @@ private fun AppShell(
                         .padding(innerPadding),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    Box(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                    Box(
+                        modifier = if (isFullScreenRoute) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier.widthIn(max = 840.dp).fillMaxSize()
+                        }
+                    ) {
                         when (val state = uiState) {
                             UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 LoadingStateView()
@@ -797,10 +882,10 @@ private fun AppShell(
                                             userName = user?.displayName,
                                             use24Hour = preferences.use24HourTime,
                                             trailingActions = topBarActions,
-                                            onToggleTask = viewModel::toggleTaskComplete,
+                                            onToggleTask = ::toggleTaskWithHaptic,
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onOpenTask = { detailTaskId = it.id },
-                                            onToggleHabit = { viewModel.toggleHabitDate(it) },
+                                            onToggleHabit = { habitId -> toggleHabitWithHaptic(habitId) },
                                             onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) },
                                             onLoadSample = viewModel::loadSampleData
                                         )
@@ -813,10 +898,10 @@ private fun AppShell(
                                             showTemplates = showTaskTemplates,
                                             onDismissTemplates = { showTaskTemplates = false },
                                             onOpenNewTask = {
-                                                editingTaskId = null
-                                                showAddTaskDialog = true
+                                                taskPrefill = null
+                                                navController.navigate(TaskFormRoute(null)) { launchSingleTop = true }
                                             },
-                                            onToggleTask = viewModel::toggleTaskComplete,
+                                            onToggleTask = ::toggleTaskWithHaptic,
                                             onToggleStar = viewModel::toggleTaskStar,
                                             onUpdateTask = viewModel::updateTask,
                                             onDeleteTask = viewModel::deleteTask,
@@ -845,12 +930,12 @@ private fun AppShell(
                                             showChartsSheet = showMoneyChartsSheet,
                                             onDismissChartsSheet = { showMoneyChartsSheet = false },
                                             onAddTransactionClick = {
-                                                editingTxId = null
-                                                showTxForm = true
+                                                txPrefill = null
+                                                navController.navigate(TransactionFormRoute(null)) { launchSingleTop = true }
                                             },
                                             onEditTransaction = { tx ->
-                                                editingTxId = tx.id
-                                                showTxForm = true
+                                                txPrefill = null
+                                                navController.navigate(TransactionFormRoute(tx.id)) { launchSingleTop = true }
                                             },
                                             onDeleteTransaction = viewModel::deleteTransaction,
                                             onAddRecurring = viewModel::addRecurringTransaction,
@@ -868,11 +953,13 @@ private fun AppShell(
                                         HabitsScreen(
                                             habits = data.habits,
                                             onAddHabitClick = {
-                                                editingHabitId = null
-                                                showHabitForm = true
+                                                habitPrefill = null
+                                                navController.navigate(HabitFormRoute(null)) { launchSingleTop = true }
                                             },
-                                            onOpenHabit = { detailHabitId = it.id },
-                                            onToggleHabitDate = viewModel::toggleHabitDate,
+                                            onOpenHabit = { habit ->
+                                                navController.navigate(HabitDetailRoute(habit.id)) { launchSingleTop = true }
+                                            },
+                                            onToggleHabitDate = ::toggleHabitWithHaptic,
                                             onDeleteHabit = viewModel::deleteHabit
                                         )
                                     }
@@ -880,12 +967,12 @@ private fun AppShell(
                                         NotesScreen(
                                             notes = data.notes,
                                             onAddNoteClick = {
-                                                editingNoteId = null
-                                                showNoteEditor = true
+                                                notePrefill = null
+                                                navController.navigate(NoteEditorRoute(null)) { launchSingleTop = true }
                                             },
                                             onEditNote = { note ->
-                                                editingNoteId = note.id
-                                                showNoteEditor = true
+                                                notePrefill = null
+                                                navController.navigate(NoteEditorRoute(note.id)) { launchSingleTop = true }
                                             },
                                             onTogglePin = viewModel::toggleNotePin,
                                             onDeleteNote = viewModel::deleteNote
@@ -895,7 +982,9 @@ private fun AppShell(
                                         InsightsScreen(
                                             data = data,
                                             pomodoroSessions = pomodoroSessions,
-                                            onOpenCheckin = { date -> editingCheckinDate = date }
+                                            onOpenCheckin = { date ->
+                                                navController.navigate(DailyCheckinRoute(date)) { launchSingleTop = true }
+                                            }
                                         )
                                     }
                                     composable<SettingsRoute> {
@@ -920,6 +1009,162 @@ private fun AppShell(
                                             onDeleteCloudAccount = viewModel::deleteCloudAccountData
                                         )
                                     }
+                                    composable<TaskFormRoute> { entry ->
+                                        val route = entry.toRoute<TaskFormRoute>()
+                                        val existing = route.taskId?.let { id ->
+                                            data.tasks.firstOrNull { it.id == id && it.active }
+                                        }
+                                        TaskFormScreen(
+                                            initial = existing,
+                                            prefill = if (existing == null) taskPrefill else null,
+                                            use24Hour = preferences.use24HourTime,
+                                            onDismiss = {
+                                                taskPrefill = null
+                                                navController.popBackStack()
+                                            },
+                                            onSave = { t ->
+                                                lightHaptic()
+                                                val isNew = existing == null
+                                                if (isNew) viewModel.addTask(t) else viewModel.updateTask(t)
+                                                if (isNew) maybeRequestNotificationPermissionForTask(t.dueDate)
+                                                taskPrefill = null
+                                                navController.popBackStack()
+                                            }
+                                        )
+                                    }
+                                    composable<TransactionFormRoute> { entry ->
+                                        val route = entry.toRoute<TransactionFormRoute>()
+                                        val existing = route.txId?.let { id ->
+                                            data.transactions.firstOrNull { it.id == id && it.active }
+                                        }
+                                        TransactionFormScreen(
+                                            initial = existing,
+                                            prefill = if (existing == null) txPrefill else null,
+                                            defaultPaymentMethod = preferences.lastPaymentMethod,
+                                            onDismiss = {
+                                                txPrefill = null
+                                                navController.popBackStack()
+                                            },
+                                            onSave = { tx ->
+                                                lightHaptic()
+                                                if (existing == null) viewModel.addTransaction(tx) else viewModel.updateTransaction(tx)
+                                                txPrefill = null
+                                                navController.popBackStack()
+                                            }
+                                        )
+                                    }
+                                    composable<HabitDetailRoute> { entry ->
+                                        val route = entry.toRoute<HabitDetailRoute>()
+                                        val habit = data.habits.firstOrNull { it.id == route.habitId && it.active }
+                                        if (habit != null) {
+                                            HabitDetailScreen(
+                                                habit = habit,
+                                                onDismiss = { navController.popBackStack() },
+                                                onEdit = {
+                                                    navController.navigate(HabitFormRoute(habit.id)) { launchSingleTop = true }
+                                                },
+                                                onToggleDate = { d -> toggleHabitWithHaptic(habit.id, d) },
+                                                onSaveNote = { d, note ->
+                                                    lightHaptic()
+                                                    viewModel.saveHabitNote(habit.id, d, note)
+                                                },
+                                                onAddVacation = { s, e, r ->
+                                                    lightHaptic()
+                                                    viewModel.addHabitVacation(habit.id, s, e, r)
+                                                },
+                                                onDelete = {
+                                                    viewModel.deleteHabit(habit.id)
+                                                    navController.popBackStack()
+                                                }
+                                            )
+                                        } else {
+                                            LaunchedEffect(route.habitId) {
+                                                navController.popBackStack()
+                                            }
+                                        }
+                                    }
+                                    composable<HabitFormRoute> { entry ->
+                                        val route = entry.toRoute<HabitFormRoute>()
+                                        val existing = route.habitId?.let { id ->
+                                            data.habits.firstOrNull { it.id == id && it.active }
+                                        }
+                                        HabitFormScreen(
+                                            initial = existing,
+                                            prefill = if (existing == null) habitPrefill else null,
+                                            onDismiss = {
+                                                habitPrefill = null
+                                                navController.popBackStack()
+                                            },
+                                            onSave = { h ->
+                                                lightHaptic()
+                                                if (existing == null) viewModel.addHabit(h) else viewModel.updateHabit(h)
+                                                habitPrefill = null
+                                                navController.popBackStack()
+                                            }
+                                        )
+                                    }
+                                    composable<NoteEditorRoute> { entry ->
+                                        val route = entry.toRoute<NoteEditorRoute>()
+                                        val existing = route.noteId?.let { id ->
+                                            data.notes.firstOrNull { it.id == id && it.active }
+                                        }
+                                        val noteCats = remember(data.notes) {
+                                            SampleData.noteCategoriesFor(data.notes.filter { it.active }).map { it.id }
+                                        }
+                                        NoteEditorScreen(
+                                            initial = existing,
+                                            prefill = if (existing == null) notePrefill else null,
+                                            existingCategories = noteCats,
+                                            onDismiss = {
+                                                notePrefill = null
+                                                navController.popBackStack()
+                                            },
+                                            onSave = { n ->
+                                                lightHaptic()
+                                                if (existing == null) viewModel.addNote(n) else viewModel.updateNote(n)
+                                                notePrefill = null
+                                                navController.popBackStack()
+                                            },
+                                            onTogglePin = viewModel::toggleNotePin,
+                                            onToggleArchive = viewModel::toggleNoteArchive,
+                                            onDelete = viewModel::deleteNote
+                                        )
+                                    }
+                                    composable<DailyCheckinRoute> { entry ->
+                                        val route = entry.toRoute<DailyCheckinRoute>()
+                                        var selectedDate by rememberSaveable(route.date) { mutableStateOf(route.date) }
+                                        DailyCheckinScreen(
+                                            initial = data.dailyMetrics.firstOrNull { it.active && it.date == selectedDate },
+                                            date = selectedDate,
+                                            onDateSelected = { picked -> selectedDate = picked },
+                                            onDismiss = { navController.popBackStack() },
+                                            onSave = { metric ->
+                                                lightHaptic()
+                                                viewModel.upsertDailyMetric(metric)
+                                            }
+                                        )
+                                    }
+                                    composable<SearchRoute> {
+                                        FullScreenSearch(
+                                            data = data,
+                                            onDismiss = { navController.popBackStack() },
+                                            onOpenTask = { task ->
+                                                navController.popBackStack()
+                                                detailTaskId = task.id
+                                            },
+                                            onOpenHabit = { habit ->
+                                                navController.navigate(HabitDetailRoute(habit.id)) { launchSingleTop = true }
+                                            },
+                                            onOpenNote = { note ->
+                                                notePrefill = null
+                                                navController.navigate(NoteEditorRoute(note.id)) { launchSingleTop = true }
+                                            },
+                                            onOpenTransaction = { tx ->
+                                                txPrefill = null
+                                                navController.navigate(TransactionFormRoute(tx.id)) { launchSingleTop = true }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -927,117 +1172,6 @@ private fun AppShell(
                 }
             }
         }
-        }
-
-        if (isTaskFormOpen) {
-            TaskFormScreen(
-                initial = editingTask,
-                use24Hour = preferences.use24HourTime,
-                onDismiss = {
-                    showAddTaskDialog = false
-                    editingTaskId = null
-                },
-                onSave = { t ->
-                    val isNew = editingTask == null
-                    if (isNew) viewModel.addTask(t) else viewModel.updateTask(t)
-                    if (isNew) maybeRequestNotificationPermissionForTask(t.dueDate)
-                    showAddTaskDialog = false
-                    editingTaskId = null
-                }
-            )
-        }
-        if (isTxFormOpen) {
-            TransactionFormScreen(
-                initial = editingTx,
-                defaultPaymentMethod = preferences.lastPaymentMethod,
-                onDismiss = {
-                    showTxForm = false
-                    editingTxId = null
-                },
-                onSave = { tx ->
-                    if (editingTx == null) viewModel.addTransaction(tx) else viewModel.updateTransaction(tx)
-                    showTxForm = false
-                    editingTxId = null
-                }
-            )
-        }
-        if (detailHabit != null && !isHabitFormOpen) {
-            HabitDetailScreen(
-                habit = detailHabit,
-                onDismiss = { detailHabitId = null },
-                onEdit = {
-                    editingHabitId = detailHabit.id
-                    detailHabitId = null
-                },
-                onToggleDate = { d -> viewModel.toggleHabitDate(detailHabit.id, d) },
-                onSaveNote = { d, note -> viewModel.saveHabitNote(detailHabit.id, d, note) },
-                onAddVacation = { s, e, r -> viewModel.addHabitVacation(detailHabit.id, s, e, r) },
-                onDelete = {
-                    viewModel.deleteHabit(detailHabit.id)
-                    detailHabitId = null
-                }
-            )
-        }
-        if (isHabitFormOpen) {
-            HabitFormScreen(
-                initial = editingHabit,
-                onDismiss = {
-                    showHabitForm = false
-                    editingHabitId = null
-                },
-                onSave = { h ->
-                    if (editingHabit == null) viewModel.addHabit(h) else viewModel.updateHabit(h)
-                    showHabitForm = false
-                    editingHabitId = null
-                }
-            )
-        }
-        if (isNoteEditorOpen && currentData != null) {
-            val noteCats = remember(currentData.notes) {
-                SampleData.noteCategoriesFor(currentData.notes.filter { it.active }).map { it.id }
-            }
-            NoteEditorScreen(
-                initial = editingNote,
-                existingCategories = noteCats,
-                onDismiss = {
-                    showNoteEditor = false
-                    editingNoteId = null
-                },
-                onSave = { n ->
-                    if (editingNote == null) viewModel.addNote(n) else viewModel.updateNote(n)
-                    showNoteEditor = false
-                    editingNoteId = null
-                },
-                onTogglePin = viewModel::toggleNotePin,
-                onToggleArchive = viewModel::toggleNoteArchive,
-                onDelete = viewModel::deleteNote
-            )
-        }
-        val activeCheckinDate = editingCheckinDate
-        if (activeCheckinDate != null && currentData != null) {
-            DailyCheckinScreen(
-                initial = currentData.dailyMetrics.firstOrNull { it.active && it.date == activeCheckinDate },
-                date = activeCheckinDate,
-                onDateSelected = { picked -> editingCheckinDate = picked },
-                onDismiss = { editingCheckinDate = null },
-                onSave = viewModel::upsertDailyMetric
-            )
-        }
-        if (showCommandPalette && currentData != null) {
-            FullScreenSearch(
-                data = currentData,
-                onDismiss = { showCommandPalette = false },
-                onOpenTask = { task -> detailTaskId = task.id },
-                onOpenHabit = { habit -> detailHabitId = habit.id },
-                onOpenNote = { note ->
-                    editingNoteId = note.id
-                    showNoteEditor = true
-                },
-                onOpenTransaction = { tx ->
-                    editingTxId = tx.id
-                    showTxForm = true
-                }
-            )
         }
     }
 }

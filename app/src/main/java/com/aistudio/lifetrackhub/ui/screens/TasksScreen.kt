@@ -338,7 +338,11 @@ fun TasksScreen(
                             }
                         } else {
                             itemsIndexed(colTasks, key = { _, it -> "col-$statusId-${it.id}" }) { index, t ->
-                                GroupedListRow(index = index, count = colTasks.size) {
+                                GroupedListRow(
+                                    index = index,
+                                    count = colTasks.size,
+                                    modifier = Modifier.animateItem()
+                                ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         TaskListRow(
                                             task = t,
@@ -419,7 +423,11 @@ fun TasksScreen(
                             }
                         } else {
                             itemsIndexed(q.items, key = { _, it -> "quad-${q.title}-${it.id}" }) { index, t ->
-                                GroupedListRow(index = index, count = q.items.size) {
+                                GroupedListRow(
+                                    index = index,
+                                    count = q.items.size,
+                                    modifier = Modifier.animateItem()
+                                ) {
                                     TaskListRow(
                                         task = t,
                                         use24Hour = use24Hour,
@@ -448,7 +456,11 @@ fun TasksScreen(
                             )
                         }
                         itemsIndexed(list, key = { _, it -> "day-$date-${it.id}" }) { index, t ->
-                            GroupedListRow(index = index, count = list.size) {
+                            GroupedListRow(
+                                index = index,
+                                count = list.size,
+                                modifier = Modifier.animateItem()
+                            ) {
                                 SwipeableTaskRow(
                                     task = t,
                                     use24Hour = use24Hour,
@@ -499,7 +511,11 @@ fun TasksScreen(
                             SectionHeader(title = label)
                         }
                         itemsIndexed(groupTasks, key = { _, it -> "grp-$keyPrefix-${it.id}" }) { index, task ->
-                            GroupedListRow(index = index, count = groupTasks.size) {
+                            GroupedListRow(
+                                index = index,
+                                count = groupTasks.size,
+                                modifier = Modifier.animateItem()
+                            ) {
                                 SwipeableTaskRow(
                                     task = task,
                                     use24Hour = use24Hour,

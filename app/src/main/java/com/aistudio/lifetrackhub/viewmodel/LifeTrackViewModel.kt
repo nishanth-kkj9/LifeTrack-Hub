@@ -20,6 +20,7 @@ import com.aistudio.lifetrackhub.domain.HabitScoringEngine
 import com.aistudio.lifetrackhub.domain.QuickNote
 import com.aistudio.lifetrackhub.domain.RecurringTransactionItem
 import com.aistudio.lifetrackhub.domain.ReminderDigestBuilder
+import com.aistudio.lifetrackhub.widget.TodayTasksWidgetProvider
 import com.aistudio.lifetrackhub.domain.SampleData
 import com.aistudio.lifetrackhub.domain.Subtask
 import com.aistudio.lifetrackhub.domain.TaskItem
@@ -173,12 +174,14 @@ class LifeTrackViewModel(
     }
 
     private fun persist(next: UserAppData, quiet: Boolean = false) {
+        val tasksChanged = next.tasks != currentData.tasks
         val stamped = next.copy(lastUpdated = System.currentTimeMillis())
         currentData = stamped
         _uiState.value = UiState.Success(stamped)
         if (isGuest) {
             viewModelScope.launch {
                 runCatching { localDataSource.saveUserData(userId, stamped, pendingUpload = false) }
+                    .onSuccess { if (tasksChanged) TodayTasksWidgetProvider.refreshAll(appContext) }
                     .onFailure { _messageEvents.tryEmit("Could not save on this device") }
             }
             return
@@ -187,6 +190,7 @@ class LifeTrackViewModel(
         viewModelScope.launch {
             // Save to Room immediately for local-first durability
             runCatching { localDataSource.saveUserData(userId, stamped, pendingUpload = true) }
+                .onSuccess { if (tasksChanged) TodayTasksWidgetProvider.refreshAll(appContext) }
             repository.saveUserData(stamped)
                 .onSuccess {
                     runCatching { localDataSource.markSynced(userId) }
@@ -310,7 +314,12 @@ class LifeTrackViewModel(
 
     fun sendReminderDigestNow() {
         val digest = ReminderDigestBuilder.build(currentData)
-        val shown = LifeTrackReminderWorker.showDigestNotification(appContext, digest.title, digest.body)
+        val shown = LifeTrackReminderWorker.showDigestNotification(
+            context = appContext,
+            title = digest.title,
+            body = digest.body,
+            firstTaskId = digest.firstTaskId
+        )
         if (shown) {
             _messageEvents.tryEmit("Reminder preview sent")
         } else {
@@ -542,6 +551,7 @@ class LifeTrackViewModel(
     }
 
     fun toggleHabitDate(habitId: String, dateStr: String = DateUtils.todayString()) {
+        if (dateStr > DateUtils.todayString()) return
         val now = System.currentTimeMillis()
         var toggledName = ""
         var wasDone = false

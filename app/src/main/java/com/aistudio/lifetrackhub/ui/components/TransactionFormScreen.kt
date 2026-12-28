@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -64,35 +64,58 @@ import java.time.ZoneOffset
 @Composable
 fun TransactionFormScreen(
     initial: TransactionItem? = null,
+    prefill: TransactionItem? = null,
     defaultPaymentMethod: String,
     onDismiss: () -> Unit,
     onSave: (TransactionItem) -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val seed = initial ?: prefill
+    val formKey = initial?.id ?: "new"
+    val initialAmountStr = seed?.takeIf { it.amount > 0.0 }?.let {
+        if (it.amount % 1.0 == 0.0) it.amount.toLong().toString() else it.amount.toString()
+    }.orEmpty()
+    val initialType = seed?.type ?: "expense"
+    val initialCategory = seed?.category ?: if (initialType == "income") FinanceEngine.INCOME_CATEGORIES.first() else FinanceEngine.EXPENSE_CATEGORIES.first()
+    val initialDate = seed?.date?.ifBlank { DateUtils.todayString() } ?: DateUtils.todayString()
+    val initialPaymentMethod = seed?.paymentMethod?.ifBlank { defaultPaymentMethod } ?: defaultPaymentMethod.ifBlank { FinanceEngine.PAYMENT_METHODS.first() }
+    val initialTitle = seed?.title.orEmpty()
+    val initialNotes = seed?.notes.orEmpty()
 
-    var amountStr by rememberSaveable(initial?.id) {
-        mutableStateOf(
-            initial?.let {
-                if (it.amount % 1.0 == 0.0) it.amount.toLong().toString() else it.amount.toString()
-            }.orEmpty()
+    var amountStr by rememberSaveable(formKey) { mutableStateOf(initialAmountStr) }
+    var type by rememberSaveable(formKey) { mutableStateOf(initialType) }
+    var category by rememberSaveable(formKey) { mutableStateOf(initialCategory) }
+    var date by rememberSaveable(formKey) { mutableStateOf(initialDate) }
+    var paymentMethod by rememberSaveable(formKey) { mutableStateOf(initialPaymentMethod) }
+    var title by rememberSaveable(formKey) { mutableStateOf(initialTitle) }
+    var notes by rememberSaveable(formKey) { mutableStateOf(initialNotes) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = amountStr != initialAmountStr ||
+        type != initialType ||
+        category != initialCategory ||
+        date != initialDate ||
+        paymentMethod != initialPaymentMethod ||
+        title != initialTitle ||
+        notes != initialNotes
+
+    BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
+
+    val requestDismiss = {
+        if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
+    }
+
+    if (showDiscardDialog) {
+        DiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onDismiss()
+            }
         )
     }
-    var type by rememberSaveable(initial?.id) { mutableStateOf(initial?.type ?: "expense") }
-    var category by rememberSaveable(initial?.id) {
-        mutableStateOf(initial?.category ?: FinanceEngine.EXPENSE_CATEGORIES.first())
-    }
-    var date by rememberSaveable(initial?.id) {
-        mutableStateOf(initial?.date?.ifBlank { DateUtils.todayString() } ?: DateUtils.todayString())
-    }
-    var paymentMethod by rememberSaveable(initial?.id) {
-        mutableStateOf(initial?.paymentMethod ?: defaultPaymentMethod.ifBlank { FinanceEngine.PAYMENT_METHODS.first() })
-    }
-    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var notes by rememberSaveable(initial?.id) { mutableStateOf(initial?.notes.orEmpty()) }
-    var showDatePicker by remember { mutableStateOf(false) }
 
     val categories = if (type == "income") FinanceEngine.INCOME_CATEGORIES else FinanceEngine.EXPENSE_CATEGORIES
     if (category !in categories) {
@@ -173,7 +196,7 @@ fun TransactionFormScreen(
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = onDismiss,
+                        onClick = requestDismiss,
                         modifier = Modifier.testTag("tx_form_close_button")
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -196,9 +219,9 @@ fun TransactionFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
