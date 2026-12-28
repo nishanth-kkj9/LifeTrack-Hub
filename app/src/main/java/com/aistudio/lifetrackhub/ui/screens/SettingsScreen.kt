@@ -1,5 +1,10 @@
 package com.aistudio.lifetrackhub.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -20,6 +25,7 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Upload
@@ -37,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,7 +54,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aistudio.lifetrackhub.data.AppPreferences
+import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
 import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import com.aistudio.lifetrackhub.ui.components.signOutCompletely
 import com.aistudio.lifetrackhub.viewmodel.SyncState
@@ -66,6 +77,8 @@ fun SettingsScreen(
     onSetUse24Hour: (Boolean) -> Unit,
     onSetWeekStartsMonday: (Boolean) -> Unit,
     onSetThemeMode: (String) -> Unit,
+    onSetReminders: (Boolean) -> Unit,
+    onSendTestReminder: () -> Unit,
     exportJsonProvider: () -> String,
     exportTxCsvProvider: () -> String,
     exportTasksCsvProvider: () -> String,
@@ -73,10 +86,68 @@ fun SettingsScreen(
     onDeleteCloudAccount: (onDone: () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var showResetConfirm by rememberSaveable { mutableStateOf(false) }
     var showDeleteAccountDialog by rememberSaveable { mutableStateOf(false) }
     var deleteConfirmText by rememberSaveable { mutableStateOf("") }
+    var hasNotificationPermission by rememberSaveable {
+        mutableStateOf(LifeTrackReminderWorker.hasNotificationPermission(context))
+    }
+    var notificationPermissionDenied by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = LifeTrackReminderWorker.hasNotificationPermission(context)
+                hasNotificationPermission = granted
+                if (granted) notificationPermissionDenied = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    var pendingTestAfterPermission by rememberSaveable { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted
+        if (granted) {
+            notificationPermissionDenied = false
+            if (pendingTestAfterPermission) {
+                pendingTestAfterPermission = false
+                onSendTestReminder()
+            } else {
+                onSetReminders(true)
+            }
+        } else {
+            notificationPermissionDenied = true
+            pendingTestAfterPermission = false
+            onSetReminders(false)
+        }
+    }
+
+    fun openSystemNotificationSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                )
+            }
+        }
+    }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -335,6 +406,93 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onSetWeekStartsMonday(!preferences.weekStartsOnMonday) }
+            )
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        // Notifications
+        item {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(title = "Notifications")
+            val remindersActive = preferences.taskRemindersEnabled && hasNotificationPermission
+            val toggleReminders: (Boolean) -> Unit = { wantEnabled ->
+                if (wantEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !LifeTrackReminderWorker.hasNotificationPermission(context)
+                ) {
+                    pendingTestAfterPermission = false
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    notificationPermissionDenied = false
+                    onSetReminders(wantEnabled)
+                }
+            }
+            ListItem(
+                headlineContent = { Text("Daily reminder", style = MaterialTheme.typography.bodyLarge) },
+                supportingContent = {
+                    Text(
+                        text = "Summary of due tasks and habits around 9 AM (approximate timing).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = remindersActive,
+                        onCheckedChange = toggleReminders,
+                        modifier = Modifier.testTag("settings_reminders_switch")
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { toggleReminders(!remindersActive) }
+            )
+            if (notificationPermissionDenied || (preferences.taskRemindersEnabled && !hasNotificationPermission)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Notifications are blocked. Allow them in Android settings to receive daily reminders.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.error
+                    )
+                    TextButton(
+                        onClick = ::openSystemNotificationSettings,
+                        modifier = Modifier.testTag("open_notification_settings_button")
+                    ) {
+                        Text("Open notification settings")
+                    }
+                }
+            }
+            ListItem(
+                headlineContent = { Text("Send test notification", style = MaterialTheme.typography.bodyLarge) },
+                leadingContent = {
+                    Icon(
+                        Icons.Outlined.NotificationsActive,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !LifeTrackReminderWorker.hasNotificationPermission(context)
+                        ) {
+                            pendingTestAfterPermission = true
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onSendTestReminder()
+                        }
+                    }
+                    .testTag("settings_test_reminder")
             )
             HorizontalDivider(
                 color = colorScheme.outlineVariant.copy(alpha = 0.5f),

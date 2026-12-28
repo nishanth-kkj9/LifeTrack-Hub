@@ -24,6 +24,8 @@ import com.aistudio.lifetrackhub.domain.ReminderDigestBuilder
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.first
+import java.time.Duration
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 class LifeTrackReminderWorker(
@@ -105,14 +107,27 @@ class LifeTrackReminderWorker(
             }.getOrDefault(false)
         }
 
-        fun schedule(context: Context) {
+        internal fun computeInitialDelayMillis(
+            now: ZonedDateTime = ZonedDateTime.now()
+        ): Long {
+            var next = now.withHour(9).withMinute(0).withSecond(0).withNano(0)
+            if (!next.isAfter(now)) {
+                next = next.plusDays(1)
+            }
+            return Duration.between(now, next).toMillis().coerceAtLeast(1_000L)
+        }
+
+        fun schedule(
+            context: Context,
+            policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.UPDATE
+        ) {
             ensureChannel(context)
-            val request = PeriodicWorkRequestBuilder<LifeTrackReminderWorker>(12, TimeUnit.HOURS)
-                .setInitialDelay(1, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<LifeTrackReminderWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(computeInitialDelayMillis(), TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                policy,
                 request
             )
         }

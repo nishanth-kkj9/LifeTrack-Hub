@@ -19,7 +19,8 @@ data class AppPreferences(
     val weekStartsOnMonday: Boolean = true,
     val themeMode: String = "system", // system, light, dark
     val taskRemindersEnabled: Boolean = true,
-    val lastPaymentMethod: String = "UPI"
+    val lastPaymentMethod: String = "UPI",
+    val reminderPermissionAsked: Boolean = false
 )
 
 class LocalPreferencesStore(private val context: Context) {
@@ -29,6 +30,7 @@ class LocalPreferencesStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val REMINDERS = booleanPreferencesKey("task_reminders_enabled")
         val LAST_PAYMENT = stringPreferencesKey("last_payment_method")
+        val REMINDER_PERMISSION_ASKED = booleanPreferencesKey("reminder_permission_asked")
     }
 
     val preferences: Flow<AppPreferences> = context.lifeTrackPrefsDataStore.data.map { prefs ->
@@ -37,7 +39,8 @@ class LocalPreferencesStore(private val context: Context) {
             weekStartsOnMonday = prefs[Keys.WEEK_MON] ?: true,
             themeMode = prefs[Keys.THEME_MODE] ?: "system",
             taskRemindersEnabled = prefs[Keys.REMINDERS] ?: true,
-            lastPaymentMethod = prefs[Keys.LAST_PAYMENT] ?: "UPI"
+            lastPaymentMethod = prefs[Keys.LAST_PAYMENT] ?: "UPI",
+            reminderPermissionAsked = prefs[Keys.REMINDER_PERMISSION_ASKED] ?: false
         )
     }
 
@@ -59,5 +62,9 @@ class LocalPreferencesStore(private val context: Context) {
 
     suspend fun setLastPaymentMethod(method: String) {
         context.lifeTrackPrefsDataStore.edit { it[Keys.LAST_PAYMENT] = method }
+    }
+
+    suspend fun setReminderPermissionAsked(asked: Boolean) {
+        context.lifeTrackPrefsDataStore.edit { it[Keys.REMINDER_PERMISSION_ASKED] = asked }
     }
 }

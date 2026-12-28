@@ -1,5 +1,9 @@
 package com.aistudio.lifetrackhub.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -73,9 +77,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.work.ExistingPeriodicWorkPolicy
 import com.aistudio.lifetrackhub.data.AuthMode
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AppPreferences
+import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
 import com.aistudio.lifetrackhub.domain.DateUtils
 import com.aistudio.lifetrackhub.domain.SampleData
 import com.aistudio.lifetrackhub.domain.UiState
@@ -215,10 +221,33 @@ private fun AppShell(
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val pomodoroSessions by viewModel.pomodoroSessions.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
+
+    val taskNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (preferences.taskRemindersEnabled) {
+                LifeTrackReminderWorker.schedule(context, ExistingPeriodicWorkPolicy.KEEP)
+            }
+        } else {
+            viewModel.setTaskRemindersEnabled(false)
+        }
+    }
+
+    fun maybeRequestNotificationPermissionForTask(dueDate: String) {
+        if (dueDate.isBlank()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (preferences.reminderPermissionAsked) return
+        viewModel.markReminderPermissionAsked()
+        if (!LifeTrackReminderWorker.hasNotificationPermission(context)) {
+            taskNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val currentDestItem = ROUTE_DESTS.firstOrNull { dest ->
         when (dest.route) {
@@ -356,7 +385,10 @@ private fun AppShell(
             lastPaymentMethod = preferences.lastPaymentMethod,
             use24Hour = preferences.use24HourTime,
             onDismiss = { showQuickAddSheet = false },
-            onAddTask = viewModel::addTask,
+            onAddTask = { task ->
+                viewModel.addTask(task)
+                maybeRequestNotificationPermissionForTask(task.dueDate)
+            },
             onAddTransaction = viewModel::addTransaction,
             onAddHabit = viewModel::addHabit,
             onAddNote = viewModel::addNote
@@ -678,6 +710,8 @@ private fun AppShell(
                                             onSetUse24Hour = viewModel::setUse24HourTime,
                                             onSetWeekStartsMonday = viewModel::setWeekStartsOnMonday,
                                             onSetThemeMode = viewModel::setThemeMode,
+                                            onSetReminders = viewModel::setTaskRemindersEnabled,
+                                            onSendTestReminder = viewModel::sendReminderDigestNow,
                                             exportJsonProvider = viewModel::exportBackupJson,
                                             exportTxCsvProvider = viewModel::exportTransactionsCsv,
                                             exportTasksCsvProvider = viewModel::exportTasksCsv,
@@ -703,7 +737,9 @@ private fun AppShell(
                     editingTaskId = null
                 },
                 onSave = { t ->
-                    if (editingTask == null) viewModel.addTask(t) else viewModel.updateTask(t)
+                    val isNew = editingTask == null
+                    if (isNew) viewModel.addTask(t) else viewModel.updateTask(t)
+                    if (isNew) maybeRequestNotificationPermissionForTask(t.dueDate)
                     showAddTaskDialog = false
                     editingTaskId = null
                 }

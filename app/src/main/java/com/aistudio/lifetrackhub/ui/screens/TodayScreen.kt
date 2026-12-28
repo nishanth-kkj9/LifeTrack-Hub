@@ -86,7 +86,12 @@ fun TodayScreen(
         data.dailyMetrics.firstOrNull { it.active && it.date == today }
     }
 
-    val firstName = userName?.trim()?.substringBefore(" ").orEmpty().ifBlank { "there" }
+    val firstName = userName?.trim()?.substringBefore(" ").orEmpty()
+    val greeting = if (firstName.isNotBlank()) {
+        "${DateUtils.greetingForCurrentHour()}, $firstName"
+    } else {
+        DateUtils.greetingForCurrentHour()
+    }
     val isEmptyAll = data.tasks.none { it.active } && activeHabits.isEmpty() && data.transactions.none { it.active }
 
     LazyColumn(
@@ -109,7 +114,7 @@ fun TodayScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${DateUtils.greetingForCurrentHour()}, $firstName",
+                    text = greeting,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )

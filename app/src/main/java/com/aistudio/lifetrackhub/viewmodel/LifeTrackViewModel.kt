@@ -320,6 +320,8 @@ class LifeTrackViewModel(
 
     fun setLastPaymentMethod(method: String) = viewModelScope.launch { preferencesStore.setLastPaymentMethod(method) }
 
+    fun markReminderPermissionAsked() = viewModelScope.launch { preferencesStore.setReminderPermissionAsked(true) }
+
     // ---- Pomodoro Session History ----
     fun logPomodoroSession(taskId: String?, taskTitle: String, mode: String, minutes: Int) {
         val safeMins = minutes.coerceAtLeast(1)

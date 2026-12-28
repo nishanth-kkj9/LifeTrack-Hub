@@ -1,6 +1,7 @@
 package com.aistudio.lifetrackhub
 
 import android.app.Application
+import androidx.work.ExistingPeriodicWorkPolicy
 import com.aistudio.lifetrackhub.data.LifeTrackRepository
 import com.aistudio.lifetrackhub.data.LocalPreferencesStore
 import com.aistudio.lifetrackhub.data.local.LifeTrackDatabase
@@ -10,6 +11,11 @@ import com.aistudio.lifetrackhub.data.sync.LifeTrackSyncWorker
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class LifeTrackApplication : Application() {
     lateinit var database: LifeTrackDatabase
@@ -24,6 +30,8 @@ class LifeTrackApplication : Application() {
     lateinit var preferencesStore: LocalPreferencesStore
         private set
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         database = LifeTrackDatabase.getInstance(this)
@@ -34,5 +42,14 @@ class LifeTrackApplication : Application() {
         preferencesStore = LocalPreferencesStore(this)
         LifeTrackSyncWorker.schedulePeriodicSync(this)
         LifeTrackReminderWorker.ensureChannel(this)
+        appScope.launch {
+            val prefs = runCatching { preferencesStore.preferences.first() }.getOrNull()
+            if (prefs?.taskRemindersEnabled == true) {
+                LifeTrackReminderWorker.schedule(
+                    this@LifeTrackApplication,
+                    ExistingPeriodicWorkPolicy.KEEP
+                )
+            }
+        }
     }
 }
