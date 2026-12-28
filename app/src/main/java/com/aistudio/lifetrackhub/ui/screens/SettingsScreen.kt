@@ -33,7 +33,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -59,6 +58,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aistudio.lifetrackhub.data.AppPreferences
 import com.aistudio.lifetrackhub.data.notifications.LifeTrackReminderWorker
+import com.aistudio.lifetrackhub.ui.components.GroupedList
 import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import com.aistudio.lifetrackhub.ui.components.signOutCompletely
 import com.aistudio.lifetrackhub.viewmodel.SyncState
@@ -275,103 +275,109 @@ fun SettingsScreen(
         item {
             if (!isSignedIn) return@item
             SectionHeader(title = "Account")
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = userName?.ifBlank { "Google account" } ?: "Google account",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                },
-                supportingContent = userEmail?.takeIf { it.isNotBlank() }?.let { email ->
+            GroupedList(
+                items = listOf(
                     {
-                        Text(
-                            text = email,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = userName?.ifBlank { "Google account" } ?: "Google account",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            },
+                            supportingContent = userEmail?.takeIf { it.isNotBlank() }?.let { email ->
+                                {
+                                    Text(
+                                        text = email,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Outlined.AccountCircle,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Sync now", style = MaterialTheme.typography.bodyLarge) },
+                            supportingContent = {
+                                Text(
+                                    text = syncStatusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (syncState is SyncState.Error) colorScheme.error else colorScheme.onSurfaceVariant
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Outlined.CloudSync,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onForceSync)
+                                .testTag("settings_sync_now")
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Sign out", style = MaterialTheme.typography.bodyLarge) },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Outlined.Logout,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { scope.launch { signOutCompletely(context) } }
+                                .testTag("sign_out_button")
                         )
                     }
-                },
-                leadingContent = {
-                    Icon(
-                        Icons.Outlined.AccountCircle,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                )
             )
-            ListItem(
-                headlineContent = { Text("Sync now", style = MaterialTheme.typography.bodyLarge) },
-                supportingContent = {
-                    Text(
-                        text = syncStatusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (syncState is SyncState.Error) colorScheme.error else colorScheme.onSurfaceVariant
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        Icons.Outlined.CloudSync,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onForceSync)
-                    .testTag("settings_sync_now")
-            )
-            ListItem(
-                headlineContent = { Text("Sign out", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(
-                        Icons.Outlined.Logout,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { scope.launch { signOutCompletely(context) } }
-                    .testTag("sign_out_button")
-            )
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            Spacer(Modifier.height(12.dp))
         }
 
         // Appearance
         item {
-            Spacer(Modifier.height(12.dp))
             SectionHeader(title = "Appearance")
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Theme",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurface
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (id, label) ->
-                        FilterChip(
-                            selected = preferences.themeMode == id,
-                            onClick = { onSetThemeMode(id) },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("theme_chip_$id")
+            GroupedList(
+                items = listOf {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Theme",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colorScheme.onSurface
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (id, label) ->
+                                FilterChip(
+                                    selected = preferences.themeMode == id,
+                                    onClick = { onSetThemeMode(id) },
+                                    label = { Text(label) },
+                                    modifier = Modifier.testTag("theme_chip_$id")
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
 
@@ -379,37 +385,41 @@ fun SettingsScreen(
         item {
             Spacer(Modifier.height(12.dp))
             SectionHeader(title = "Calendar and time")
-            ListItem(
-                headlineContent = { Text("24-hour time", style = MaterialTheme.typography.bodyLarge) },
-                trailingContent = {
-                    Switch(
-                        checked = preferences.use24HourTime,
-                        onCheckedChange = onSetUse24Hour,
-                        modifier = Modifier.testTag("settings_24h_switch")
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSetUse24Hour(!preferences.use24HourTime) }
-            )
-            ListItem(
-                headlineContent = { Text("Week starts on Monday", style = MaterialTheme.typography.bodyLarge) },
-                trailingContent = {
-                    Switch(
-                        checked = preferences.weekStartsOnMonday,
-                        onCheckedChange = onSetWeekStartsMonday,
-                        modifier = Modifier.testTag("settings_week_start_switch")
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSetWeekStartsMonday(!preferences.weekStartsOnMonday) }
-            )
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(horizontal = 16.dp)
+            GroupedList(
+                items = listOf(
+                    {
+                        ListItem(
+                            headlineContent = { Text("24-hour time", style = MaterialTheme.typography.bodyLarge) },
+                            trailingContent = {
+                                Switch(
+                                    checked = preferences.use24HourTime,
+                                    onCheckedChange = onSetUse24Hour,
+                                    modifier = Modifier.testTag("settings_24h_switch")
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetUse24Hour(!preferences.use24HourTime) }
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Week starts on Monday", style = MaterialTheme.typography.bodyLarge) },
+                            trailingContent = {
+                                Switch(
+                                    checked = preferences.weekStartsOnMonday,
+                                    onCheckedChange = onSetWeekStartsMonday,
+                                    modifier = Modifier.testTag("settings_week_start_switch")
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetWeekStartsMonday(!preferences.weekStartsOnMonday) }
+                        )
+                    }
+                )
             )
         }
 
@@ -429,150 +439,168 @@ fun SettingsScreen(
                     onSetReminders(wantEnabled)
                 }
             }
-            ListItem(
-                headlineContent = { Text("Daily reminder", style = MaterialTheme.typography.bodyLarge) },
-                supportingContent = {
-                    Text(
-                        text = "Summary of due tasks and habits around 9 AM (approximate timing).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
+            val showBlocked = notificationPermissionDenied || (preferences.taskRemindersEnabled && !hasNotificationPermission)
+            val notificationRows = buildList<@Composable () -> Unit> {
+                add {
+                    ListItem(
+                        headlineContent = { Text("Daily reminder", style = MaterialTheme.typography.bodyLarge) },
+                        supportingContent = {
+                            Text(
+                                text = "Summary of due tasks and habits around 9 AM (approximate timing).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = remindersActive,
+                                onCheckedChange = toggleReminders,
+                                modifier = Modifier.testTag("settings_reminders_switch")
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { toggleReminders(!remindersActive) }
                     )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = remindersActive,
-                        onCheckedChange = toggleReminders,
-                        modifier = Modifier.testTag("settings_reminders_switch")
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { toggleReminders(!remindersActive) }
-            )
-            if (notificationPermissionDenied || (preferences.taskRemindersEnabled && !hasNotificationPermission)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Notifications are blocked. Allow them in Android settings to receive daily reminders.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.error
-                    )
-                    TextButton(
-                        onClick = ::openSystemNotificationSettings,
-                        modifier = Modifier.testTag("open_notification_settings_button")
-                    ) {
-                        Text("Open notification settings")
-                    }
                 }
-            }
-            ListItem(
-                headlineContent = { Text("Send test notification", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(
-                        Icons.Outlined.NotificationsActive,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            !LifeTrackReminderWorker.hasNotificationPermission(context)
+                if (showBlocked) {
+                    add {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            pendingTestAfterPermission = true
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            onSendTestReminder()
+                            Text(
+                                text = "Notifications are blocked. Allow them in Android settings to receive daily reminders.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.error
+                            )
+                            TextButton(
+                                onClick = ::openSystemNotificationSettings,
+                                modifier = Modifier.testTag("open_notification_settings_button")
+                            ) {
+                                Text("Open notification settings")
+                            }
                         }
                     }
-                    .testTag("settings_test_reminder")
-            )
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+                }
+                add {
+                    ListItem(
+                        headlineContent = { Text("Send test notification", style = MaterialTheme.typography.bodyLarge) },
+                        leadingContent = {
+                            Icon(
+                                Icons.Outlined.NotificationsActive,
+                                contentDescription = null,
+                                tint = colorScheme.onSurfaceVariant
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !LifeTrackReminderWorker.hasNotificationPermission(context)
+                                ) {
+                                    pendingTestAfterPermission = true
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onSendTestReminder()
+                                }
+                            }
+                            .testTag("settings_test_reminder")
+                    )
+                }
+            }
+            GroupedList(items = notificationRows)
         }
 
         // Data
         item {
             Spacer(Modifier.height(12.dp))
             SectionHeader(title = "Data")
-            ListItem(
-                headlineContent = { Text("Back up to JSON", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(Icons.Outlined.Download, contentDescription = null, tint = colorScheme.onSurfaceVariant)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { exportJsonLauncher.launch("lifetrack-backup.json") }
-                    .testTag("settings_backup_json")
-            )
-            ListItem(
-                headlineContent = { Text("Restore from JSON", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(Icons.Outlined.Upload, contentDescription = null, tint = colorScheme.onSurfaceVariant)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { importJsonLauncher.launch(arrayOf("application/json", "*/*")) }
-                    .testTag("settings_restore_json")
-            )
-            ListItem(
-                headlineContent = { Text("Export transactions CSV", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(Icons.Outlined.TableChart, contentDescription = null, tint = colorScheme.onSurfaceVariant)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { exportTxCsvLauncher.launch("lifetrack-transactions.csv") }
-                    .testTag("settings_export_tx_csv")
-            )
-            ListItem(
-                headlineContent = { Text("Export tasks CSV", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(Icons.Outlined.TableChart, contentDescription = null, tint = colorScheme.onSurfaceVariant)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { exportTasksCsvLauncher.launch("lifetrack-tasks.csv") }
-                    .testTag("settings_export_tasks_csv")
-            )
-            ListItem(
-                headlineContent = { Text("Load sample data", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = colorScheme.onSurfaceVariant)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onLoadSample)
-                    .testTag("settings_load_sample")
-            )
-            ListItem(
-                headlineContent = { Text("Reset all data", style = MaterialTheme.typography.bodyLarge) },
-                leadingContent = {
-                    Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = colorScheme.onSurfaceVariant)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showResetConfirm = true }
-                    .testTag("settings_reset_data")
-            )
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(horizontal = 16.dp)
+            GroupedList(
+                items = listOf(
+                    {
+                        ListItem(
+                            headlineContent = { Text("Back up to JSON", style = MaterialTheme.typography.bodyLarge) },
+                            leadingContent = {
+                                Icon(Icons.Outlined.Download, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { exportJsonLauncher.launch("lifetrack-backup.json") }
+                                .testTag("settings_backup_json")
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Restore from JSON", style = MaterialTheme.typography.bodyLarge) },
+                            leadingContent = {
+                                Icon(Icons.Outlined.Upload, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { importJsonLauncher.launch(arrayOf("application/json", "*/*")) }
+                                .testTag("settings_restore_json")
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Export transactions CSV", style = MaterialTheme.typography.bodyLarge) },
+                            leadingContent = {
+                                Icon(Icons.Outlined.TableChart, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { exportTxCsvLauncher.launch("lifetrack-transactions.csv") }
+                                .testTag("settings_export_tx_csv")
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Export tasks CSV", style = MaterialTheme.typography.bodyLarge) },
+                            leadingContent = {
+                                Icon(Icons.Outlined.TableChart, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { exportTasksCsvLauncher.launch("lifetrack-tasks.csv") }
+                                .testTag("settings_export_tasks_csv")
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Load sample data", style = MaterialTheme.typography.bodyLarge) },
+                            leadingContent = {
+                                Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onLoadSample)
+                                .testTag("settings_load_sample")
+                        )
+                    },
+                    {
+                        ListItem(
+                            headlineContent = { Text("Reset all data", style = MaterialTheme.typography.bodyLarge) },
+                            leadingContent = {
+                                Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = colorScheme.onSurfaceVariant)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showResetConfirm = true }
+                                .testTag("settings_reset_data")
+                        )
+                    }
+                )
             )
         }
 
@@ -581,33 +609,37 @@ fun SettingsScreen(
             if (!isSignedIn) return@item
             Spacer(Modifier.height(12.dp))
             SectionHeader(title = "Delete account")
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Delete cloud account data",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colorScheme.error
+            GroupedList(
+                items = listOf {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = "Delete cloud account data",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colorScheme.error
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = "Permanently removes your cloud records and signs you out.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Outlined.DeleteForever,
+                                contentDescription = null,
+                                tint = colorScheme.error
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showDeleteAccountDialog = true }
+                            .testTag("settings_delete_account")
                     )
-                },
-                supportingContent = {
-                    Text(
-                        text = "Permanently removes your cloud records and signs you out.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        Icons.Outlined.DeleteForever,
-                        contentDescription = null,
-                        tint = colorScheme.error
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showDeleteAccountDialog = true }
-                    .testTag("settings_delete_account")
+                }
             )
         }
     }

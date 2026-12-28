@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -43,6 +42,7 @@ import com.aistudio.lifetrackhub.domain.HabitScoringEngine
 import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.UserAppData
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
+import com.aistudio.lifetrackhub.ui.components.GroupedListRow
 import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import com.aistudio.lifetrackhub.ui.components.TaskListRow
 
@@ -139,40 +139,41 @@ fun TodayScreen(
             }
             if (openTasks.isEmpty()) {
                 item {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = "All caught up",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = "No open tasks remaining.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onNavigate("tasks") }
-                    )
+                    GroupedListRow(index = 0, count = 1) {
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = "All caught up",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "No open tasks remaining.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigate("tasks") }
+                        )
+                    }
                 }
             } else {
-                items(openTasks.take(5), key = { "task_${it.id}" }) { task ->
-                    TaskListRow(
-                        task = task,
-                        use24Hour = use24Hour,
-                        onToggleComplete = { onToggleTask(task.id) },
-                        onToggleStar = { onToggleStar(task.id) },
-                        onClick = { onOpenTask(task) }
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(start = 56.dp, end = 16.dp)
-                    )
+                val visibleTasks = openTasks.take(5)
+                itemsIndexed(visibleTasks, key = { _, it -> "task_${it.id}" }) { index, task ->
+                    GroupedListRow(index = index, count = visibleTasks.size) {
+                        TaskListRow(
+                            task = task,
+                            use24Hour = use24Hour,
+                            onToggleComplete = { onToggleTask(task.id) },
+                            onToggleStar = { onToggleStar(task.id) },
+                            onClick = { onOpenTask(task) }
+                        )
+                    }
                 }
             }
             item {
@@ -201,42 +202,40 @@ fun TodayScreen(
                         onAction = { onNavigate("habits") }
                     )
                 }
-                items(activeHabits, key = { "habit_${it.id}" }) { habit ->
+                itemsIndexed(activeHabits, key = { _, it -> "habit_${it.id}" }) { index, habit ->
                     val done = habit.completedDates.contains(today)
                     val analysis = remember(habit, today) { HabitScoringEngine.analyze(habit, today) }
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = habit.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
-                                color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = "${analysis.currentStreak} day streak",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        leadingContent = {
-                            Icon(
-                                imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                contentDescription = if (done) "Completed ${habit.name}" else "Complete ${habit.name}",
-                                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleHabit(habit.id) }
-                            .testTag("today_habit_row_${habit.id}")
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(start = 56.dp, end = 16.dp)
-                    )
+                    GroupedListRow(index = index, count = activeHabits.size) {
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = habit.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+                                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "${analysis.currentStreak} day streak",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                    contentDescription = if (done) "Completed ${habit.name}" else "Complete ${habit.name}",
+                                    tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleHabit(habit.id) }
+                                .testTag("today_habit_row_${habit.id}")
+                        )
+                    }
                 }
             }
 
@@ -250,116 +249,116 @@ fun TodayScreen(
                 } else {
                     "${DateUtils.formatCurrencyInr(monthSummary.expense)} spent this month"
                 }
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = moneyHeadline,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    supportingContent = {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            if (hasBudget) {
-                                LinearProgressIndicator(
-                                    progress = { (budgetStatus.percent / 100f).coerceIn(0f, 1f) },
-                                    color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                )
-                                Text(
-                                    text = if (budgetStatus.over) {
-                                        "Over budget by ${DateUtils.formatCurrencyInr(monthSummary.expense - data.budget.monthlyBudget)}"
-                                    } else {
-                                        "${budgetStatus.percent}% of monthly budget"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Text(
-                                    text = "Tap to set a monthly budget",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                GroupedListRow(index = 0, count = 1) {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = moneyHeadline,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        supportingContent = {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                if (hasBudget) {
+                                    LinearProgressIndicator(
+                                        progress = { (budgetStatus.percent / 100f).coerceIn(0f, 1f) },
+                                        color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                    )
+                                    Text(
+                                        text = if (budgetStatus.over) {
+                                            "Over budget by ${DateUtils.formatCurrencyInr(monthSummary.expense - data.budget.monthlyBudget)}"
+                                        } else {
+                                            "${budgetStatus.percent}% of monthly budget"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Tap to set a monthly budget",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                        }
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Outlined.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    trailingContent = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onNavigate("finances") }
-                        .testTag("today_money_row")
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(start = 56.dp, end = 16.dp)
-                )
+                        },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Outlined.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = if (budgetStatus.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigate("finances") }
+                            .testTag("today_money_row")
+                    )
+                }
             }
 
             // 5. Daily check-in: one row
             item {
                 Spacer(Modifier.height(12.dp))
                 SectionHeader(title = "Daily check-in")
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = if (todayMetric == null) "Log today's check-in" else "Check-in saved",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            text = if (todayMetric == null) {
-                                "Sleep, mood, energy, water, and focus"
-                            } else {
-                                "Sleep ${todayMetric.sleepHours ?: "-"}h · Mood ${todayMetric.moodLevel ?: "-"}/5 · Energy ${todayMetric.energyLevel ?: "-"}/5"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Outlined.Insights,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    trailingContent = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onNavigate("insights") }
-                        .testTag("today_checkin_row")
-                )
+                GroupedListRow(index = 0, count = 1) {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = if (todayMetric == null) "Log today's check-in" else "Check-in saved",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = if (todayMetric == null) {
+                                    "Sleep, mood, energy, water, and focus"
+                                } else {
+                                    "Sleep ${todayMetric.sleepHours ?: "-"}h · Mood ${todayMetric.moodLevel ?: "-"}/5 · Energy ${todayMetric.energyLevel ?: "-"}/5"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Outlined.Insights,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigate("insights") }
+                            .testTag("today_checkin_row")
+                    )
+                }
             }
         }
     }

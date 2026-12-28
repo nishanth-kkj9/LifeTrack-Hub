@@ -15,24 +15,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -58,6 +54,7 @@ import com.aistudio.lifetrackhub.domain.TaskItem
 import com.aistudio.lifetrackhub.domain.TaskSortOption
 import com.aistudio.lifetrackhub.domain.TaskTemplate
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
+import com.aistudio.lifetrackhub.ui.components.GroupedListRow
 import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import com.aistudio.lifetrackhub.ui.components.TaskListRow
 import com.aistudio.lifetrackhub.ui.components.TaskTemplatesDialog
@@ -96,7 +93,6 @@ fun TasksScreen(
     var filterMode by rememberSaveable { mutableStateOf("all") }
     var sortOptionId by rememberSaveable { mutableStateOf(TaskSortOption.SMART.id) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showTemplates by remember { mutableStateOf(false) }
 
     val sortOption = remember(sortOptionId) {
@@ -109,13 +105,13 @@ fun TasksScreen(
     val availableCategories = remember(activeTasks) {
         activeTasks.map { it.category.lowercase() }.filter { it.isNotBlank() }.distinct().sorted()
     }
-    val filtered = remember(activeTasks, filterMode, sortOption, categoryFilter, searchQuery, today) {
+    val filtered = remember(activeTasks, filterMode, sortOption, categoryFilter, today) {
         TaskFilterSortEngine.filterAndSort(
             tasks = activeTasks,
             filterMode = filterMode,
             sortOption = sortOption,
             categoryFilter = categoryFilter,
-            searchQuery = searchQuery,
+            searchQuery = "",
             todayStr = today
         )
     }
@@ -190,29 +186,6 @@ fun TasksScreen(
                         )
                     }
                 }
-            }
-
-            // Search input
-            item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                            }
-                        }
-                    },
-                    placeholder = { Text("Search tasks") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("tasks_search_input")
-                )
             }
 
             // Status filter chips
@@ -291,19 +264,18 @@ fun TasksScreen(
 
             if (filtered.isEmpty()) {
                 item {
-                    val hasActiveFilters = searchQuery.isNotBlank() || categoryFilter != null || filterMode != "all"
+                    val hasActiveFilters = categoryFilter != null || filterMode != "all"
                     EmptyStatePanel(
                         icon = Icons.Outlined.CheckCircle,
                         title = if (hasActiveFilters) "No matching tasks" else "No tasks yet",
                         description = if (hasActiveFilters) {
-                            "Clear your search or filters to see all tasks."
+                            "Clear your filters to see all tasks."
                         } else {
                             "Tap + to add a task, or start from a template."
                         },
                         actionLabel = if (hasActiveFilters) "Reset filters" else "Add task",
                         onAction = {
                             if (hasActiveFilters) {
-                                searchQuery = ""
                                 categoryFilter = null
                                 filterMode = "all"
                             } else {
@@ -315,16 +287,18 @@ fun TasksScreen(
             } else {
                 when (viewMode) {
                     "list" -> {
-                        items(filtered, key = { it.id }) { task ->
-                            SwipeableTaskRow(
-                                task = task,
-                                use24Hour = use24Hour,
-                                onToggleComplete = { onToggleTask(task.id) },
-                                onToggleStar = { onToggleStar(task.id) },
-                                onClick = { onOpenTask(task) },
-                                onFocus = { onStartFocus(task) },
-                                onDelete = { onDeleteTask(task.id) }
-                            )
+                        itemsIndexed(filtered, key = { _, it -> it.id }) { index, task ->
+                            GroupedListRow(index = index, count = filtered.size) {
+                                SwipeableTaskRow(
+                                    task = task,
+                                    use24Hour = use24Hour,
+                                    onToggleComplete = { onToggleTask(task.id) },
+                                    onToggleStar = { onToggleStar(task.id) },
+                                    onClick = { onOpenTask(task) },
+                                    onFocus = { onStartFocus(task) },
+                                    onDelete = { onDeleteTask(task.id) }
+                                )
+                            }
                         }
                     }
 
@@ -348,36 +322,34 @@ fun TasksScreen(
                                     )
                                 }
                             } else {
-                                items(colTasks, key = { "col-$statusId-${it.id}" }) { t ->
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        TaskListRow(
-                                            task = t,
-                                            use24Hour = use24Hour,
-                                            onToggleComplete = { onToggleTask(t.id) },
-                                            onToggleStar = { onToggleStar(t.id) },
-                                            onClick = { onOpenTask(t) }
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState())
-                                                .padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            BOARD_COLUMNS.filter { it.first != statusId }.forEach { (targetId, targetLabel) ->
-                                                FilterChip(
-                                                    selected = false,
-                                                    onClick = {
-                                                        onUpdateTask(t.copy(status = targetId, completed = targetId == "done"))
-                                                    },
-                                                    label = { Text("→ $targetLabel", style = MaterialTheme.typography.labelSmall) }
-                                                )
+                                itemsIndexed(colTasks, key = { _, it -> "col-$statusId-${it.id}" }) { index, t ->
+                                    GroupedListRow(index = index, count = colTasks.size) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            TaskListRow(
+                                                task = t,
+                                                use24Hour = use24Hour,
+                                                onToggleComplete = { onToggleTask(t.id) },
+                                                onToggleStar = { onToggleStar(t.id) },
+                                                onClick = { onOpenTask(t) }
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState())
+                                                    .padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                BOARD_COLUMNS.filter { it.first != statusId }.forEach { (targetId, targetLabel) ->
+                                                    FilterChip(
+                                                        selected = false,
+                                                        onClick = {
+                                                            onUpdateTask(t.copy(status = targetId, completed = targetId == "done"))
+                                                        },
+                                                        label = { Text("→ $targetLabel", style = MaterialTheme.typography.labelSmall) }
+                                                    )
+                                                }
                                             }
                                         }
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                            modifier = Modifier.padding(start = 56.dp, end = 16.dp)
-                                        )
                                     }
                                 }
                             }
@@ -431,18 +403,16 @@ fun TasksScreen(
                                     )
                                 }
                             } else {
-                                items(q.items, key = { "quad-${q.title}-${it.id}" }) { t ->
-                                    TaskListRow(
-                                        task = t,
-                                        use24Hour = use24Hour,
-                                        onToggleComplete = { onToggleTask(t.id) },
-                                        onToggleStar = { onToggleStar(t.id) },
-                                        onClick = { onOpenTask(t) }
-                                    )
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                        modifier = Modifier.padding(start = 56.dp, end = 16.dp)
-                                    )
+                                itemsIndexed(q.items, key = { _, it -> "quad-${q.title}-${it.id}" }) { index, t ->
+                                    GroupedListRow(index = index, count = q.items.size) {
+                                        TaskListRow(
+                                            task = t,
+                                            use24Hour = use24Hour,
+                                            onToggleComplete = { onToggleTask(t.id) },
+                                            onToggleStar = { onToggleStar(t.id) },
+                                            onClick = { onOpenTask(t) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -462,19 +432,17 @@ fun TasksScreen(
                                     }
                                 )
                             }
-                            items(list, key = { "day-$date-${it.id}" }) { t ->
-                                TaskListRow(
-                                    task = t,
-                                    use24Hour = use24Hour,
-                                    onToggleComplete = { onToggleTask(t.id) },
-                                    onToggleStar = { onToggleStar(t.id) },
-                                    onClick = { onOpenTask(t) },
-                                    onFocus = { onStartFocus(t) }
-                                )
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(start = 56.dp, end = 16.dp)
-                                )
+                            itemsIndexed(list, key = { _, it -> "day-$date-${it.id}" }) { index, t ->
+                                GroupedListRow(index = index, count = list.size) {
+                                    TaskListRow(
+                                        task = t,
+                                        use24Hour = use24Hour,
+                                        onToggleComplete = { onToggleTask(t.id) },
+                                        onToggleStar = { onToggleStar(t.id) },
+                                        onClick = { onOpenTask(t) },
+                                        onFocus = { onStartFocus(t) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -534,7 +502,7 @@ private fun SwipeableTaskRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             TaskListRow(
                 task = task,
@@ -543,10 +511,6 @@ private fun SwipeableTaskRow(
                 onToggleStar = onToggleStar,
                 onClick = onClick,
                 onFocus = onFocus
-            )
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(start = 56.dp, end = 16.dp)
             )
         }
     }

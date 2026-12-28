@@ -84,7 +84,12 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(
+                start = 16.dp,
+                end = if (actionLabel != null && onAction != null) 8.dp else 16.dp,
+                top = 8.dp,
+                bottom = 4.dp
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -97,6 +102,82 @@ fun SectionHeader(
             TextButton(onClick = onAction) {
                 Text(actionLabel)
             }
+        }
+    }
+}
+
+/**
+ * Corner radii for a row at [index] in a grouped list of [count] items:
+ * 20dp outer corners, 4dp inner corners.
+ */
+fun groupedListItemShape(index: Int, count: Int): RoundedCornerShape {
+    val outer = 20.dp
+    val inner = 4.dp
+    return when {
+        count <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(
+            topStart = outer,
+            topEnd = outer,
+            bottomStart = inner,
+            bottomEnd = inner
+        )
+        index == count - 1 -> RoundedCornerShape(
+            topStart = inner,
+            topEnd = inner,
+            bottomStart = outer,
+            bottomEnd = outer
+        )
+        else -> RoundedCornerShape(inner)
+    }
+}
+
+/**
+ * Single row inside a grouped list on `surfaceContainerLow` with 16dp side margin,
+ * 20dp outer / 4dp inner corners, and a 2dp gap below non-final rows.
+ */
+@Composable
+fun GroupedListRow(
+    index: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable () -> Unit
+) {
+    val shape = groupedListItemShape(index, count)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(shape),
+            shape = shape,
+            color = containerColor
+        ) {
+            content()
+        }
+        if (index < count - 1) {
+            Spacer(Modifier.height(2.dp))
+        }
+    }
+}
+
+/**
+ * Static grouped list container for non-lazy sections.
+ */
+@Composable
+fun GroupedList(
+    items: List<@Composable () -> Unit>,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        items.forEachIndexed { index, itemContent ->
+            GroupedListRow(
+                index = index,
+                count = items.size,
+                containerColor = containerColor,
+                content = itemContent
+            )
         }
     }
 }

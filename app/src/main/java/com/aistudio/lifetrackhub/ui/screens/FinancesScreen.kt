@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -86,6 +85,7 @@ import com.aistudio.lifetrackhub.domain.FinanceEngine
 import com.aistudio.lifetrackhub.domain.RecurringTransactionItem
 import com.aistudio.lifetrackhub.domain.TransactionItem
 import com.aistudio.lifetrackhub.ui.components.EmptyStatePanel
+import com.aistudio.lifetrackhub.ui.components.GroupedListRow
 import com.aistudio.lifetrackhub.ui.components.SectionCard
 import com.aistudio.lifetrackhub.ui.components.SectionHeader
 import java.time.Instant
@@ -116,7 +116,6 @@ fun FinancesScreen(
     var activeTab by rememberSaveable { mutableStateOf("transactions") }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
     var typeFilter by rememberSaveable { mutableStateOf("all") }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -135,17 +134,11 @@ fun FinancesScreen(
     val availableCategories = remember(monthTxs) {
         monthTxs.map { it.category }.distinct().sorted()
     }
-    val filteredTxs = remember(monthTxs, searchQuery, typeFilter, categoryFilter) {
-        val q = searchQuery.trim().lowercase(Locale.ROOT)
+    val filteredTxs = remember(monthTxs, typeFilter, categoryFilter) {
         monthTxs.filter { tx ->
             val matchesType = typeFilter == "all" || tx.type == typeFilter
             val matchesCat = categoryFilter == null || tx.category == categoryFilter
-            val matchesQuery = q.isEmpty() ||
-                tx.title.lowercase(Locale.ROOT).contains(q) ||
-                tx.category.lowercase(Locale.ROOT).contains(q) ||
-                tx.paymentMethod.lowercase(Locale.ROOT).contains(q) ||
-                tx.notes.lowercase(Locale.ROOT).contains(q)
-            matchesType && matchesCat && matchesQuery
+            matchesType && matchesCat
         }
     }
     val groups = remember(filteredTxs, today) { FinanceEngine.groupByDate(filteredTxs, today) }
@@ -336,32 +329,11 @@ fun FinancesScreen(
             when (activeTab) {
                 "transactions" -> {
                     item {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                                    }
-                                }
-                            },
-                            placeholder = { Text("Search transactions") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .testTag("finance_search_input")
-                        )
-                    }
-                    item {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf("all" to "All", "expense" to "Expenses", "income" to "Income").forEach { (id, label) ->
@@ -384,19 +356,18 @@ fun FinancesScreen(
 
                     if (groups.isEmpty()) {
                         item {
-                            val hasFilter = searchQuery.isNotBlank() || typeFilter != "all" || categoryFilter != null
+                            val hasFilter = typeFilter != "all" || categoryFilter != null
                             EmptyStatePanel(
                                 icon = Icons.Outlined.AccountBalanceWallet,
                                 title = if (hasFilter) "No matching transactions" else "No transactions this month",
                                 description = if (hasFilter) {
-                                    "Clear your search or filters to view all entries."
+                                    "Clear your filters to view all entries."
                                 } else {
                                     "Tap + to log an expense or income."
                                 },
                                 actionLabel = if (hasFilter) "Reset filters" else "Add expense",
                                 onAction = {
                                     if (hasFilter) {
-                                        searchQuery = ""
                                         typeFilter = "all"
                                         categoryFilter = null
                                     } else {
@@ -411,12 +382,14 @@ fun FinancesScreen(
                                 Spacer(Modifier.height(8.dp))
                                 SectionHeader(title = g.label)
                             }
-                            items(g.items, key = { it.id }) { tx ->
-                                SwipeableTransactionRow(
-                                    tx = tx,
-                                    onClick = { onEditTransaction(tx) },
-                                    onDelete = { onDeleteTransaction(tx.id) }
-                                )
+                            itemsIndexed(g.items, key = { _, it -> it.id }) { index, tx ->
+                                GroupedListRow(index = index, count = g.items.size) {
+                                    SwipeableTransactionRow(
+                                        tx = tx,
+                                        onClick = { onEditTransaction(tx) },
+                                        onDelete = { onDeleteTransaction(tx.id) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -547,7 +520,6 @@ fun FinancesScreen(
                                         }
                                     }
                                 }
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             }
                         }
 
@@ -556,7 +528,7 @@ fun FinancesScreen(
                             SectionHeader(title = "Categories")
                         }
                         val maxSpent = sortedCats.maxOfOrNull { it.value }?.coerceAtLeast(1.0) ?: 1.0
-                        items(budgetCategoryKeys, key = { "cat-$it" }) { cat ->
+                        itemsIndexed(budgetCategoryKeys, key = { _, it -> "cat-$it" }) { index, cat ->
                             val idx = sortedCats.indexOfFirst { it.key == cat }.coerceAtLeast(0)
                             val spent = summary.expenseByCategory[cat] ?: 0.0
                             val catLimit = budget.categoryBudgets[cat]
@@ -571,48 +543,46 @@ fun FinancesScreen(
                                 else -> (spent / maxSpent).toFloat().coerceIn(0f, 1f)
                             }
                             val barColor = if (over) MaterialTheme.colorScheme.error else chartColors[idx % chartColors.size]
-                            ListItem(
-                                headlineContent = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = cat,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            modifier = Modifier.weight(1f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                            GroupedListRow(index = index, count = budgetCategoryKeys.size) {
+                                ListItem(
+                                    headlineContent = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = cat,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = buildString {
+                                                    append(DateUtils.formatCurrencyInr(spent))
+                                                    if (effectiveLimit != null) append(" / ${DateUtils.formatCurrencyInr(effectiveLimit)}")
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    supportingContent = {
+                                        LinearProgressIndicator(
+                                            progress = { ratio },
+                                            color = barColor,
+                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp)
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(999.dp))
                                         )
-                                        Text(
-                                            text = buildString {
-                                                append(DateUtils.formatCurrencyInr(spent))
-                                                if (effectiveLimit != null) append(" / ${DateUtils.formatCurrencyInr(effectiveLimit)}")
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                },
-                                supportingContent = {
-                                    LinearProgressIndicator(
-                                        progress = { ratio },
-                                        color = barColor,
-                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 6.dp)
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                    )
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
+                                    },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                )
+                            }
                         }
                     }
                 }
@@ -637,38 +607,36 @@ fun FinancesScreen(
                             )
                         }
                     } else {
-                        items(activeRecurring, key = { "rec-${it.id}" }) { r ->
-                            ListItem(
-                                headlineContent = { Text(r.title, style = MaterialTheme.typography.bodyLarge) },
-                                supportingContent = {
-                                    Text(
-                                        "${r.category} · ${r.frequency.replaceFirstChar { it.uppercase() }}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        itemsIndexed(activeRecurring, key = { _, it -> "rec-${it.id}" }) { index, r ->
+                            GroupedListRow(index = index, count = activeRecurring.size) {
+                                ListItem(
+                                    headlineContent = { Text(r.title, style = MaterialTheme.typography.bodyLarge) },
+                                    supportingContent = {
                                         Text(
-                                            text = DateUtils.formatCurrencyInr(r.amount),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            "${r.category} · ${r.frequency.replaceFirstChar { it.uppercase() }}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        IconButton(onClick = { onDeleteRecurring(r.id) }) {
-                                            Icon(
-                                                Icons.Outlined.Delete,
-                                                contentDescription = "Delete ${r.title}",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    trailingContent = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = DateUtils.formatCurrencyInr(r.amount),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
+                                            IconButton(onClick = { onDeleteRecurring(r.id) }) {
+                                                Icon(
+                                                    Icons.Outlined.Delete,
+                                                    contentDescription = "Delete ${r.title}",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
-                                    }
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
+                                    },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                )
+                            }
                         }
                     }
 
@@ -677,29 +645,27 @@ fun FinancesScreen(
                             Spacer(Modifier.height(12.dp))
                             SectionHeader(title = "Upcoming in 30 days")
                         }
-                        items(upcomingBills, key = { "bill-${it.key}" }) { b ->
-                            ListItem(
-                                headlineContent = { Text(b.title, style = MaterialTheme.typography.bodyLarge) },
-                                supportingContent = {
-                                    Text(
-                                        "${DateUtils.formatShortDate(b.date)} · ${b.category}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                trailingContent = {
-                                    Text(
-                                        text = DateUtils.formatCurrencyInr(b.amount),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
+                        itemsIndexed(upcomingBills, key = { _, it -> "bill-${it.key}" }) { index, b ->
+                            GroupedListRow(index = index, count = upcomingBills.size) {
+                                ListItem(
+                                    headlineContent = { Text(b.title, style = MaterialTheme.typography.bodyLarge) },
+                                    supportingContent = {
+                                        Text(
+                                            "${DateUtils.formatShortDate(b.date)} · ${b.category}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    trailingContent = {
+                                        Text(
+                                            text = DateUtils.formatCurrencyInr(b.amount),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                )
+                            }
                         }
                     }
                 }
@@ -774,7 +740,7 @@ private fun SwipeableTransactionRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             ListItem(
                 headlineContent = {
@@ -811,10 +777,6 @@ private fun SwipeableTransactionRow(
                     .fillMaxWidth()
                     .clickable(onClick = onClick)
                     .testTag("transaction_item_card")
-            )
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
     }

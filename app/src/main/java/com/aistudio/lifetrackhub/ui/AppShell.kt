@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,10 +16,19 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -29,18 +39,21 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -51,7 +64,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,9 +76,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -89,6 +104,7 @@ import com.aistudio.lifetrackhub.ui.components.AuthScreen
 import com.aistudio.lifetrackhub.ui.components.DailyCheckinScreen
 import com.aistudio.lifetrackhub.ui.components.ErrorStateView
 import com.aistudio.lifetrackhub.ui.components.FullScreenSearch
+import com.aistudio.lifetrackhub.ui.components.GroupedListRow
 import com.aistudio.lifetrackhub.ui.components.HabitDetailScreen
 import com.aistudio.lifetrackhub.ui.components.HabitFormScreen
 import com.aistudio.lifetrackhub.ui.components.LoadingStateView
@@ -129,26 +145,27 @@ private data class NavDest(
     val id: String,
     val label: String,
     val icon: ImageVector,
+    val selectedIcon: ImageVector,
     val route: Any,
     val subtitle: String? = null
 )
 
 private val PRIMARY_DESTS = listOf(
-    NavDest("today", "Today", Icons.Outlined.Today, HomeRoute),
-    NavDest("tasks", "Tasks", Icons.Outlined.CheckCircle, TasksRoute),
-    NavDest("calendar", "Calendar", Icons.Outlined.CalendarMonth, CalendarRoute),
-    NavDest("finances", "Money", Icons.Outlined.AccountBalanceWallet, FinancesRoute)
+    NavDest("today", "Today", Icons.Outlined.Today, Icons.Filled.Today, HomeRoute),
+    NavDest("tasks", "Tasks", Icons.Outlined.CheckCircle, Icons.Filled.CheckCircle, TasksRoute),
+    NavDest("calendar", "Calendar", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth, CalendarRoute),
+    NavDest("finances", "Money", Icons.Outlined.AccountBalanceWallet, Icons.Filled.AccountBalanceWallet, FinancesRoute)
 )
 
-private val MORE_NAV_DEST = NavDest("more", "More", Icons.Outlined.MoreHoriz, MoreRoute)
+private val MORE_NAV_DEST = NavDest("more", "More", Icons.Outlined.MoreHoriz, Icons.Filled.MoreHoriz, MoreRoute)
 
 private val BOTTOM_BAR_DESTS = PRIMARY_DESTS + MORE_NAV_DEST
 
 private val SECONDARY_DESTS = listOf(
-    NavDest("habits", "Habits", Icons.Outlined.LocalFireDepartment, HabitsRoute, "Daily streaks and check-ins"),
-    NavDest("notes", "Notes", Icons.Outlined.Description, NotesRoute, "Quick notes and checklists"),
-    NavDest("insights", "Insights", Icons.Outlined.Insights, InsightsRoute, "Trends and daily check-in"),
-    NavDest("settings", "Settings", Icons.Outlined.Settings, SettingsRoute, "Account, sync, theme, and backup")
+    NavDest("habits", "Habits", Icons.Outlined.LocalFireDepartment, Icons.Filled.LocalFireDepartment, HabitsRoute, "Daily streaks and check-ins"),
+    NavDest("notes", "Notes", Icons.Outlined.Description, Icons.Filled.Description, NotesRoute, "Quick notes and checklists"),
+    NavDest("insights", "Insights", Icons.Outlined.Insights, Icons.Filled.Insights, InsightsRoute, "Trends and daily check-in"),
+    NavDest("settings", "Settings", Icons.Outlined.Settings, Icons.Filled.Settings, SettingsRoute, "Account, sync, theme, and backup")
 )
 
 private val ALL_DESTS = PRIMARY_DESTS + SECONDARY_DESTS
@@ -402,14 +419,27 @@ private fun AppShell(
             !useRail || navController.previousBackStackEntry?.destination?.hasRoute<MoreRoute>() == true
         )
 
+        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        var showTopBarMenu by remember { mutableStateOf(false) }
+
+        LaunchedEffect(currentDestItem.id) {
+            scrollBehavior.state.heightOffset = 0f
+        }
+
         Row(modifier = Modifier.fillMaxSize()) {
             if (useRail) {
                 NavigationRail(modifier = Modifier.testTag("navigation_rail")) {
                     ALL_DESTS.forEach { dest ->
+                        val selected = currentDestItem.id == dest.id
                         NavigationRailItem(
-                            selected = currentDestItem.id == dest.id,
+                            selected = selected,
                             onClick = { navigateSingleTop(dest.route) },
-                            icon = { Icon(dest.icon, contentDescription = dest.label) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) dest.selectedIcon else dest.icon,
+                                    contentDescription = dest.label
+                                )
+                            },
                             label = { Text(dest.label, maxLines = 1) },
                             modifier = Modifier.testTag("rail_nav_${dest.id}")
                         )
@@ -418,13 +448,20 @@ private fun AppShell(
             }
 
             Scaffold(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentWindowInsets = WindowInsets.navigationBars,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
-                    TopAppBar(
+                    val showOverflowMenu = user != null || syncState !is SyncState.Synced
+                    MediumTopAppBar(
                         title = {
-                            Text(text = currentDestItem.label)
+                            Text(
+                                text = currentDestItem.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         },
                         navigationIcon = {
                             if (showBackButton) {
@@ -443,7 +480,11 @@ private fun AppShell(
                                 }
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                        ),
+                        scrollBehavior = scrollBehavior,
                         actions = {
                             IconButton(
                                 onClick = { showCommandPalette = true },
@@ -451,27 +492,52 @@ private fun AppShell(
                             ) {
                                 Icon(Icons.Outlined.Search, contentDescription = "Search")
                             }
-                            if (syncState !is SyncState.Synced) {
-                                IconButton(
-                                    onClick = { viewModel.forceSync() },
-                                    modifier = Modifier.testTag("sync_status_button")
-                                ) {
-                                    when (syncState) {
-                                        SyncState.Syncing -> Icon(
-                                            Icons.Outlined.CloudSync,
-                                            contentDescription = "Syncing with cloud"
+                            if (showOverflowMenu) {
+                                Box {
+                                    IconButton(
+                                        onClick = { showTopBarMenu = true },
+                                        modifier = Modifier.testTag("top_bar_overflow_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.MoreVert,
+                                            contentDescription = "More options"
                                         )
-                                        SyncState.OfflinePending -> Icon(
-                                            Icons.Outlined.CloudUpload,
-                                            contentDescription = "Offline — queued for background sync",
-                                            tint = MaterialTheme.colorScheme.secondary
+                                    }
+                                    DropdownMenu(
+                                        expanded = showTopBarMenu,
+                                        onDismissRequest = { showTopBarMenu = false }
+                                    ) {
+                                        val syncLabel = when (syncState) {
+                                            SyncState.Synced -> "Sync now"
+                                            SyncState.Syncing -> "Syncing…"
+                                            SyncState.OfflinePending -> "Offline — retry sync"
+                                            is SyncState.Error -> "Sync error — retry"
+                                        }
+                                        val syncIcon = when (syncState) {
+                                            SyncState.OfflinePending -> Icons.Outlined.CloudUpload
+                                            is SyncState.Error -> Icons.Outlined.ErrorOutline
+                                            else -> Icons.Outlined.CloudSync
+                                        }
+                                        val syncTint = when (syncState) {
+                                            SyncState.OfflinePending -> MaterialTheme.colorScheme.secondary
+                                            is SyncState.Error -> MaterialTheme.colorScheme.error
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(syncLabel) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    syncIcon,
+                                                    contentDescription = null,
+                                                    tint = syncTint
+                                                )
+                                            },
+                                            onClick = {
+                                                showTopBarMenu = false
+                                                viewModel.forceSync()
+                                            },
+                                            modifier = Modifier.testTag("sync_status_button")
                                         )
-                                        is SyncState.Error -> Icon(
-                                            Icons.Outlined.ErrorOutline,
-                                            contentDescription = "Sync error — tap to retry",
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                        SyncState.Synced -> Unit
                                     }
                                 }
                             }
@@ -505,7 +571,12 @@ private fun AppShell(
                                             navigateSingleTop(dest.route)
                                         }
                                     },
-                                    icon = { Icon(dest.icon, contentDescription = dest.label) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.icon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
                                     label = { Text(dest.label, maxLines = 1) },
                                     modifier = Modifier.testTag("nav_${dest.id}_button")
                                 )
@@ -849,49 +920,48 @@ private fun MoreScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .testTag("more_screen")
+            .testTag("more_screen"),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
     ) {
-        items(items, key = { it.id }) { dest ->
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = dest.label,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                },
-                supportingContent = dest.subtitle?.let { subtitle ->
-                    {
+        itemsIndexed(items, key = { _, it -> it.id }) { index, dest ->
+            GroupedListRow(index = index, count = items.size) {
+                ListItem(
+                    headlineContent = {
                         Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = dest.label,
+                            style = MaterialTheme.typography.bodyLarge
                         )
-                    }
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = dest.icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpen(dest) }
-                    .testTag("more_nav_${dest.id}")
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
+                    },
+                    supportingContent = dest.subtitle?.let { subtitle ->
+                        {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = dest.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(dest) }
+                        .testTag("more_nav_${dest.id}")
+                )
+            }
         }
     }
 }
