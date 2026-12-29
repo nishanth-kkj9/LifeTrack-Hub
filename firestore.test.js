@@ -7,8 +7,8 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 
-const PROJECT_ID = 'quadratic-chimera-skx2q';
-const DB_ID = 'ai-studio-android-lifetrac-8b69f24a-33e7-48ff-b187-8ded90166aea';
+const PROJECT_ID = 'gen-lang-client-0676204001';
+const DB_ID = 'ai-studio-android-lifetrac-4cc881a0-4730-42a4-bbb7-6ae5ac7d8426';
 
 let testEnv;
 
