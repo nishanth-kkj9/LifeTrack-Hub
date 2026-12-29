@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +103,7 @@ fun HabitFormScreen(
     var targetPerWeek by rememberSaveable(formKey) { mutableIntStateOf(initialTarget) }
     var customDaysStr by rememberSaveable(formKey) { mutableStateOf(initialCustomDays) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var isSubmitted by remember { mutableStateOf(false) }
 
     val hasUnsavedChanges = name != initialName ||
         category != initialCategory ||
@@ -111,7 +113,7 @@ fun HabitFormScreen(
 
     BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
 
-    val requestDismiss = {
+    val requestDismiss = dropUnlessResumed {
         if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
     }
 
@@ -138,8 +140,10 @@ fun HabitFormScreen(
     }
 
     fun submit() {
+        if (isSubmitted) return
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        isSubmitted = true
         val resolvedDays = customDays.sorted().ifEmpty { listOf(1, 2, 3, 4, 5) }
         val next = (initial ?: HabitItem()).copy(
             name = trimmed,
@@ -169,8 +173,8 @@ fun HabitFormScreen(
                 },
                 actions = {
                     TextButton(
-                        onClick = { submit() },
-                        enabled = name.isNotBlank(),
+                        onClick = dropUnlessResumed { submit() },
+                        enabled = name.isNotBlank() && !isSubmitted,
                         modifier = Modifier.testTag("save_habit_button")
                     ) {
                         Text("Save")
@@ -339,15 +343,15 @@ fun HabitDetailScreen(
             TopAppBar(
                 title = { Text(habit.name, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = dropUnlessResumed { onDismiss() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = onEdit, modifier = Modifier.testTag("edit_habit_button")) {
+                    IconButton(onClick = dropUnlessResumed { onEdit() }, modifier = Modifier.testTag("edit_habit_button")) {
                         Icon(Icons.Outlined.Edit, contentDescription = "Edit habit")
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.testTag("delete_habit_button")) {
+                    IconButton(onClick = dropUnlessResumed { onDelete() }, modifier = Modifier.testTag("delete_habit_button")) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Delete habit", tint = MaterialTheme.colorScheme.error)
                     }
                 },

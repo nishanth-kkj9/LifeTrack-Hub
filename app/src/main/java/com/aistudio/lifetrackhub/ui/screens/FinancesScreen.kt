@@ -912,6 +912,7 @@ private fun BudgetSettingsDialog(
     var catName by remember { mutableStateOf(FinanceEngine.EXPENSE_CATEGORIES.first()) }
     var catAmount by remember { mutableStateOf("") }
     var catMap by remember { mutableStateOf(initial.categoryBudgets) }
+    var isSubmitted by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -996,17 +997,22 @@ private fun BudgetSettingsDialog(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(onClick = {
-                        onSave(
-                            BudgetSettings(
-                                monthlyBudget = monthly.toDoubleOrNull() ?: 0.0,
-                                savingsGoal = savings.toDoubleOrNull() ?: 0.0,
-                                categoryBudgets = catMap,
-                                rollover = rollover
+                    Button(
+                        onClick = {
+                            if (isSubmitted) return@Button
+                            isSubmitted = true
+                            onSave(
+                                BudgetSettings(
+                                    monthlyBudget = monthly.toDoubleOrNull() ?: 0.0,
+                                    savingsGoal = savings.toDoubleOrNull() ?: 0.0,
+                                    categoryBudgets = catMap,
+                                    rollover = rollover
+                                )
                             )
-                        )
-                        onDismiss()
-                    }) {
+                            onDismiss()
+                        },
+                        enabled = !isSubmitted
+                    ) {
                         Text("Save")
                     }
                 }
@@ -1027,6 +1033,7 @@ private fun AddRecurringDialog(
     var category by remember { mutableStateOf("Subscriptions") }
     var startDate by remember { mutableStateOf(DateUtils.todayString()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var isSubmitted by remember { mutableStateOf(false) }
 
     if (showDatePicker) {
         val initialMillis = remember(startDate) {
@@ -1115,8 +1122,10 @@ private fun AddRecurringDialog(
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                     Button(
                         onClick = {
+                            if (isSubmitted) return@Button
                             val amt = amount.toDoubleOrNull() ?: 0.0
                             if (title.isNotBlank() && amt > 0.0) {
+                                isSubmitted = true
                                 onSave(
                                     RecurringTransactionItem(
                                         title = title.trim(),
@@ -1130,7 +1139,7 @@ private fun AddRecurringDialog(
                                 onDismiss()
                             }
                         },
-                        enabled = title.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0.0
+                        enabled = !isSubmitted && title.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0.0
                     ) {
                         Text("Add")
                     }

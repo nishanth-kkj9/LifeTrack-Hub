@@ -362,7 +362,14 @@ fun TasksScreen(
                                                 FilterChip(
                                                     selected = false,
                                                     onClick = {
-                                                        onUpdateTask(t.copy(status = targetId, completed = targetId == "done"))
+                                                        val isDone = targetId == "done"
+                                                        onUpdateTask(
+                                                            t.copy(
+                                                                status = targetId,
+                                                                completed = isDone,
+                                                                completedAt = if (isDone) t.completedAt ?: System.currentTimeMillis() else null
+                                                            )
+                                                        )
                                                     },
                                                     label = { Text("→ $targetLabel", style = MaterialTheme.typography.labelSmall) }
                                                 )

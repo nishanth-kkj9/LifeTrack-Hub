@@ -94,6 +94,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -238,7 +239,8 @@ fun AppNavigation(
                             appContext = app,
                             localDataSource = app.localDataSource,
                             repository = app.repository,
-                            preferencesStore = app.preferencesStore
+                            preferencesStore = app.preferencesStore,
+                            externalLocalChanges = app.externalLocalChangeEvents
                         )
                     }
                 }
@@ -312,6 +314,15 @@ private fun AppShell(
 
     val inSecondary = SECONDARY_DESTS.any { it.id == currentDestItem.id }
     val onMoreRoot = currentDest?.hasRoute<MoreRoute>() == true
+
+    fun safePopBackStack(): Boolean {
+        val entry = navController.currentBackStackEntry ?: return false
+        return if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            navController.popBackStack()
+        } else {
+            false
+        }
+    }
 
     fun navigateSingleTop(route: Any) {
         navController.navigate(route) {
@@ -716,8 +727,11 @@ private fun AppShell(
                                 if (showBackButton) {
                                     IconButton(
                                         onClick = {
-                                            if (!navController.popBackStack()) {
-                                                navigateSingleTop(if (useRail) HomeRoute else MoreRoute)
+                                            val entry = navController.currentBackStackEntry
+                                            if (entry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) {
+                                                if (!navController.popBackStack()) {
+                                                    navigateSingleTop(if (useRail) HomeRoute else MoreRoute)
+                                                }
                                             }
                                         },
                                         modifier = Modifier.testTag("top_bar_back_button")
@@ -752,7 +766,10 @@ private fun AppShell(
                                     selected = selected,
                                     onClick = {
                                         if (isMoreTab && inSecondary) {
-                                            if (!navController.popBackStack<MoreRoute>(inclusive = false)) {
+                                            val entry = navController.currentBackStackEntry
+                                            if (entry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true &&
+                                                !navController.popBackStack<MoreRoute>(inclusive = false)
+                                            ) {
                                                 navController.navigate(MoreRoute) {
                                                     popUpTo(navController.graph.findStartDestination().id) {
                                                         saveState = true
@@ -1020,7 +1037,7 @@ private fun AppShell(
                                             use24Hour = preferences.use24HourTime,
                                             onDismiss = {
                                                 taskPrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             },
                                             onSave = { t ->
                                                 lightHaptic()
@@ -1028,7 +1045,7 @@ private fun AppShell(
                                                 if (isNew) viewModel.addTask(t) else viewModel.updateTask(t)
                                                 if (isNew) maybeRequestNotificationPermissionForTask(t.dueDate)
                                                 taskPrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             }
                                         )
                                     }
@@ -1043,13 +1060,13 @@ private fun AppShell(
                                             defaultPaymentMethod = preferences.lastPaymentMethod,
                                             onDismiss = {
                                                 txPrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             },
                                             onSave = { tx ->
                                                 lightHaptic()
                                                 if (existing == null) viewModel.addTransaction(tx) else viewModel.updateTransaction(tx)
                                                 txPrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             }
                                         )
                                     }
@@ -1059,7 +1076,7 @@ private fun AppShell(
                                         if (habit != null) {
                                             HabitDetailScreen(
                                                 habit = habit,
-                                                onDismiss = { navController.popBackStack() },
+                                                onDismiss = { safePopBackStack() },
                                                 onEdit = {
                                                     navController.navigate(HabitFormRoute(habit.id)) { launchSingleTop = true }
                                                 },
@@ -1074,12 +1091,12 @@ private fun AppShell(
                                                 },
                                                 onDelete = {
                                                     viewModel.deleteHabit(habit.id)
-                                                    navController.popBackStack()
+                                                    safePopBackStack()
                                                 }
                                             )
                                         } else {
                                             LaunchedEffect(route.habitId) {
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             }
                                         }
                                     }
@@ -1093,13 +1110,13 @@ private fun AppShell(
                                             prefill = if (existing == null) habitPrefill else null,
                                             onDismiss = {
                                                 habitPrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             },
                                             onSave = { h ->
                                                 lightHaptic()
                                                 if (existing == null) viewModel.addHabit(h) else viewModel.updateHabit(h)
                                                 habitPrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             }
                                         )
                                     }
@@ -1117,13 +1134,13 @@ private fun AppShell(
                                             existingCategories = noteCats,
                                             onDismiss = {
                                                 notePrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             },
                                             onSave = { n ->
                                                 lightHaptic()
                                                 if (existing == null) viewModel.addNote(n) else viewModel.updateNote(n)
                                                 notePrefill = null
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                             },
                                             onTogglePin = viewModel::toggleNotePin,
                                             onToggleArchive = viewModel::toggleNoteArchive,
@@ -1137,7 +1154,7 @@ private fun AppShell(
                                             initial = data.dailyMetrics.firstOrNull { it.active && it.date == selectedDate },
                                             date = selectedDate,
                                             onDateSelected = { picked -> selectedDate = picked },
-                                            onDismiss = { navController.popBackStack() },
+                                            onDismiss = { safePopBackStack() },
                                             onSave = { metric ->
                                                 lightHaptic()
                                                 viewModel.upsertDailyMetric(metric)
@@ -1147,9 +1164,9 @@ private fun AppShell(
                                     composable<SearchRoute> {
                                         FullScreenSearch(
                                             data = data,
-                                            onDismiss = { navController.popBackStack() },
+                                            onDismiss = { safePopBackStack() },
                                             onOpenTask = { task ->
-                                                navController.popBackStack()
+                                                safePopBackStack()
                                                 detailTaskId = task.id
                                             },
                                             onOpenHabit = { habit ->

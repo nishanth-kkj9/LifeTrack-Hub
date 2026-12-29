@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -90,6 +91,7 @@ fun DailyCheckinScreen(
     var notes by rememberSaveable(keyId) { mutableStateOf(initialNotes) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var isSubmitted by remember { mutableStateOf(false) }
 
     val hasUnsavedChanges = sleep != initialSleep ||
         mood != initialMood ||
@@ -104,7 +106,7 @@ fun DailyCheckinScreen(
 
     BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
 
-    val requestDismiss = {
+    val requestDismiss = dropUnlessResumed {
         if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
     }
 
@@ -171,7 +173,9 @@ fun DailyCheckinScreen(
                 },
                 actions = {
                     TextButton(
-                        onClick = {
+                        onClick = dropUnlessResumed {
+                            if (isSubmitted) return@dropUnlessResumed
+                            isSubmitted = true
                             onSave(
                                 DailyLifeMetric(
                                     id = "metric-$date",
@@ -190,6 +194,7 @@ fun DailyCheckinScreen(
                             )
                             onDismiss()
                         },
+                        enabled = !isSubmitted,
                         modifier = Modifier.testTag("save_checkin_button")
                     ) {
                         Text("Save")

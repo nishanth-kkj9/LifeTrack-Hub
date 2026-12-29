@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -143,6 +144,7 @@ fun TaskFormScreen(
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var isSubmitted by remember { mutableStateOf(false) }
 
     val hasUnsavedChanges = title != initialTitle ||
         dueDate != initialDueDate ||
@@ -157,7 +159,7 @@ fun TaskFormScreen(
 
     BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
 
-    val requestDismiss = {
+    val requestDismiss = dropUnlessResumed {
         if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
     }
 
@@ -173,8 +175,10 @@ fun TaskFormScreen(
     var showTimePicker by remember { mutableStateOf(false) }
 
     fun saveTask() {
+        if (isSubmitted) return
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
+        isSubmitted = true
         val base = initial ?: TaskItem()
         val isDone = status == "done"
         onSave(
@@ -284,8 +288,8 @@ fun TaskFormScreen(
                 },
                 actions = {
                     TextButton(
-                        onClick = { saveTask() },
-                        enabled = title.isNotBlank(),
+                        onClick = dropUnlessResumed { saveTask() },
+                        enabled = title.isNotBlank() && !isSubmitted,
                         modifier = Modifier.testTag("save_task_button")
                     ) {
                         Text("Save")

@@ -24,6 +24,7 @@ import com.aistudio.lifetrackhub.widget.TodayTasksWidgetProvider
 import com.aistudio.lifetrackhub.domain.SampleData
 import com.aistudio.lifetrackhub.domain.Subtask
 import com.aistudio.lifetrackhub.domain.TaskItem
+import com.aistudio.lifetrackhub.domain.TaskRecurrenceEngine
 import com.aistudio.lifetrackhub.domain.TaskTemplate
 import com.aistudio.lifetrackhub.domain.TransactionItem
 import com.aistudio.lifetrackhub.domain.UiState
@@ -32,6 +33,7 @@ import com.aistudio.lifetrackhub.domain.VacationPeriod
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -59,7 +62,8 @@ class LifeTrackViewModel(
     private val appContext: Context,
     private val localDataSource: RoomLocalDataSource,
     private val repository: LifeTrackRepository,
-    private val preferencesStore: LocalPreferencesStore
+    private val preferencesStore: LocalPreferencesStore,
+    private val externalLocalChanges: Flow<String> = emptyFlow()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<UiState<UserAppData>>(UiState.Loading)
@@ -86,6 +90,13 @@ class LifeTrackViewModel(
     private val isGuest = AuthMode.isGuest(userId)
 
     init {
+        viewModelScope.launch {
+            externalLocalChanges.collect { changedUserId ->
+                if (changedUserId == userId) {
+                    reloadFromLocalStorage()
+                }
+            }
+        }
         viewModelScope.launch {
             if (isGuest) {
                 loadGuestData()
@@ -171,6 +182,22 @@ class LifeTrackViewModel(
         currentData = loaded
         _uiState.value = UiState.Success(loaded)
         if (mat.changed) persist(loaded)
+    }
+
+    internal suspend fun reloadFromLocalStorage() {
+        val stored = try {
+            localDataSource.loadUserData(userId)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val normalized = stored.copy(habits = stored.habits.map { HabitScoringEngine.recalculate(it) })
+        currentData = normalized
+        _uiState.value = UiState.Success(normalized)
+        if (!isGuest && runCatching { localDataSource.getPendingUpload(userId) }.getOrDefault(false)) {
+            _syncState.value = SyncState.OfflinePending
+        }
     }
 
     private fun persist(next: UserAppData, quiet: Boolean = false) {
@@ -364,51 +391,105 @@ class LifeTrackViewModel(
     fun addTask(task: TaskItem) {
         val now = System.currentTimeMillis()
         val withId = task.copy(id = task.id.ifBlank { DateUtils.newId("task") }, createdAt = now, updatedAt = now)
-        updateData { it.copy(tasks = listOf(withId) + it.tasks) }
+        if (withId.completed || withId.status == "done") {
+            val result = TaskRecurrenceEngine.completeTask(currentData.tasks, withId, now)
+            updateData { it.copy(tasks = result.tasks) }
+        } else {
+            updateData { it.copy(tasks = listOf(withId) + it.tasks) }
+        }
     }
 
     fun updateTask(task: TaskItem) {
         val now = System.currentTimeMillis()
-        updateData { data -> data.copy(tasks = data.tasks.map { if (it.id == task.id) task.copy(updatedAt = now) else it }) }
+        val prev = currentData.tasks.firstOrNull { it.id == task.id }
+        val wasDone = prev != null && (prev.completed || prev.status == "done")
+        val nextDone = task.completed || task.status == "done"
+
+        if (!wasDone && nextDone) {
+            val result = TaskRecurrenceEngine.completeTask(currentData.tasks, task, now)
+            val spawnedId = result.nextOccurrence?.id
+            updateData { it.copy(tasks = result.tasks) }
+            if (prev != null) {
+                _undoEvents.tryEmit(
+                    UndoEvent("Completed \"${task.title}\"") {
+                        val restoreAt = System.currentTimeMillis()
+                        updateData { data ->
+                            data.copy(
+                                tasks = TaskRecurrenceEngine.undoCompletion(
+                                    tasks = data.tasks,
+                                    previousTask = prev,
+                                    spawnedOccurrenceId = spawnedId,
+                                    restoreAt = restoreAt
+                                )
+                            )
+                        }
+                    }
+                )
+            }
+        } else {
+            val stamped = if (!nextDone) {
+                task.copy(completed = false, completedAt = null, updatedAt = now)
+            } else {
+                task.copy(completed = true, status = "done", completedAt = task.completedAt ?: now, updatedAt = now)
+            }
+            updateData { data -> data.copy(tasks = data.tasks.map { if (it.id == task.id) stamped else it }) }
+        }
     }
 
     fun toggleTaskComplete(taskId: String) {
         val prev = currentData.tasks.firstOrNull { it.id == taskId } ?: return
         val now = System.currentTimeMillis()
         val nextDone = !prev.completed
-        updateData { data ->
-            data.copy(
-                tasks = data.tasks.map { t ->
-                    if (t.id == taskId) {
-                        t.copy(
-                            completed = nextDone,
-                            status = if (nextDone) "done" else "todo",
-                            completedAt = if (nextDone) now else null,
-                            updatedAt = now
+        if (nextDone) {
+            val result = TaskRecurrenceEngine.completeTask(currentData.tasks, prev, now)
+            val spawnedId = result.nextOccurrence?.id
+            updateData { it.copy(tasks = result.tasks) }
+            _undoEvents.tryEmit(
+                UndoEvent("Completed \"${prev.title}\"") {
+                    val restoreAt = System.currentTimeMillis()
+                    updateData { data ->
+                        data.copy(
+                            tasks = TaskRecurrenceEngine.undoCompletion(
+                                tasks = data.tasks,
+                                previousTask = prev,
+                                spawnedOccurrenceId = spawnedId,
+                                restoreAt = restoreAt
+                            )
                         )
-                    } else t
+                    }
+                }
+            )
+        } else {
+            updateData { data ->
+                data.copy(
+                    tasks = data.tasks.map { t ->
+                        if (t.id == taskId) {
+                            t.copy(
+                                completed = false,
+                                status = "todo",
+                                completedAt = null,
+                                updatedAt = now
+                            )
+                        } else t
+                    }
+                )
+            }
+            _undoEvents.tryEmit(
+                UndoEvent("Reopened \"${prev.title}\"") {
+                    val restoreAt = System.currentTimeMillis()
+                    updateData { data ->
+                        data.copy(
+                            tasks = TaskRecurrenceEngine.undoCompletion(
+                                tasks = data.tasks,
+                                previousTask = prev,
+                                spawnedOccurrenceId = null,
+                                restoreAt = restoreAt
+                            )
+                        )
+                    }
                 }
             )
         }
-        _undoEvents.tryEmit(
-            UndoEvent(if (nextDone) "Completed \"${prev.title}\"" else "Reopened \"${prev.title}\"") {
-                val restoreAt = System.currentTimeMillis()
-                updateData { data ->
-                    data.copy(
-                        tasks = data.tasks.map { t ->
-                            if (t.id == taskId) {
-                                t.copy(
-                                    completed = prev.completed,
-                                    status = prev.status,
-                                    completedAt = prev.completedAt,
-                                    updatedAt = restoreAt
-                                )
-                            } else t
-                        }
-                    )
-                }
-            }
-        )
     }
 
     fun toggleTaskStar(taskId: String) {

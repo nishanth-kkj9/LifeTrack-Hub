@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -84,11 +85,12 @@ fun NoteEditorScreen(
     var catError by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var isSubmitted by remember { mutableStateOf(false) }
 
     val hasUnsavedChanges = title != initialTitle || content != initialContent || category != initialCategory
     BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
 
-    val requestDismiss = {
+    val requestDismiss = dropUnlessResumed {
         if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
     }
 
@@ -126,8 +128,10 @@ fun NoteEditorScreen(
     }
 
     fun submit() {
+        if (isSubmitted) return
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
+        isSubmitted = true
         val base = initial ?: QuickNote()
         onSave(base.copy(title = cleanTitle, content = content.trim(), category = category))
     }
@@ -174,6 +178,8 @@ fun NoteEditorScreen(
                                         text = { Text(if (initial.archived) "Unarchive" else "Archive") },
                                         leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
                                         onClick = {
+                                            if (isSubmitted) return@DropdownMenuItem
+                                            isSubmitted = true
                                             showMenu = false
                                             onToggleArchive(initial.id)
                                             onDismiss()
@@ -191,6 +197,8 @@ fun NoteEditorScreen(
                                             )
                                         },
                                         onClick = {
+                                            if (isSubmitted) return@DropdownMenuItem
+                                            isSubmitted = true
                                             showMenu = false
                                             onDelete(initial.id)
                                             onDismiss()
@@ -201,8 +209,8 @@ fun NoteEditorScreen(
                         }
                     }
                     TextButton(
-                        onClick = { submit() },
-                        enabled = title.isNotBlank(),
+                        onClick = dropUnlessResumed { submit() },
+                        enabled = title.isNotBlank() && !isSubmitted,
                         modifier = Modifier.testTag("save_note_button")
                     ) {
                         Text("Save")

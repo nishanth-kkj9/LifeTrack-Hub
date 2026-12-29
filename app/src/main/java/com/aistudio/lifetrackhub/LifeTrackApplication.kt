@@ -15,6 +15,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -30,6 +33,13 @@ class LifeTrackApplication : Application() {
 
     lateinit var preferencesStore: LocalPreferencesStore
         private set
+
+    private val _externalLocalChangeEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val externalLocalChangeEvents: SharedFlow<String> = _externalLocalChangeEvents.asSharedFlow()
+
+    fun notifyExternalLocalChange(userId: String) {
+        _externalLocalChangeEvents.tryEmit(userId)
+    }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

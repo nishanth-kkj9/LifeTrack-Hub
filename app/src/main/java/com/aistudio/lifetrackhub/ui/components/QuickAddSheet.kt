@@ -98,6 +98,7 @@ fun QuickAddSheet(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var mode by rememberSaveable { mutableStateOf(QuickAddMode.TASK) }
+    var isSubmitted by remember { mutableStateOf(false) }
 
     // Task fields
     var taskInput by rememberSaveable { mutableStateOf("") }
@@ -174,28 +175,35 @@ fun QuickAddSheet(
     )
 
     fun submitTask() {
-        if (taskInput.isBlank()) return
+        if (isSubmitted || taskInput.isBlank()) return
+        isSubmitted = true
         onAddTask(buildTaskDraft())
         onDismiss()
     }
 
     fun submitTransaction() {
+        if (isSubmitted) return
         val draft = buildTransactionDraft()
         if (draft.amount <= 0.0) return
+        isSubmitted = true
         onAddTransaction(draft.copy(title = draft.title.ifBlank { draft.category }))
         onDismiss()
     }
 
     fun submitHabit() {
+        if (isSubmitted) return
         val draft = buildHabitDraft()
         if (draft.name.isEmpty()) return
+        isSubmitted = true
         onAddHabit(draft)
         onDismiss()
     }
 
     fun submitNote() {
+        if (isSubmitted) return
         val draft = buildNoteDraft()
         if (draft.title.isEmpty() && draft.content.isEmpty()) return
+        isSubmitted = true
         onAddNote(
             draft.copy(
                 title = draft.title.ifBlank { draft.content.lineSequence().firstOrNull().orEmpty().take(40) }
@@ -205,6 +213,8 @@ fun QuickAddSheet(
     }
 
     fun openMoreOptions() {
+        if (isSubmitted) return
+        isSubmitted = true
         onDismiss()
         when (mode) {
             QuickAddMode.TASK -> onOpenTaskForm(buildTaskDraft())
@@ -214,7 +224,7 @@ fun QuickAddSheet(
         }
     }
 
-    val canSave = when (mode) {
+    val canSave = !isSubmitted && when (mode) {
         QuickAddMode.TASK -> taskInput.isNotBlank()
         QuickAddMode.EXPENSE -> (txAmount.trim().toDoubleOrNull() ?: 0.0) > 0.0
         QuickAddMode.HABIT -> habitName.isNotBlank()

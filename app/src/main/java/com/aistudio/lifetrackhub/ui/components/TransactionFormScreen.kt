@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -103,7 +104,9 @@ fun TransactionFormScreen(
 
     BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
 
-    val requestDismiss = {
+    var isSubmitted by remember { mutableStateOf(false) }
+
+    val requestDismiss = dropUnlessResumed {
         if (hasUnsavedChanges) showDiscardDialog = true else onDismiss()
     }
 
@@ -134,7 +137,8 @@ fun TransactionFormScreen(
     }
 
     fun submit() {
-        if (!canSave) return
+        if (isSubmitted || !canSave) return
+        isSubmitted = true
         val base = initial ?: TransactionItem()
         onSave(
             base.copy(
@@ -204,8 +208,8 @@ fun TransactionFormScreen(
                 },
                 actions = {
                     TextButton(
-                        onClick = { submit() },
-                        enabled = canSave,
+                        onClick = dropUnlessResumed { submit() },
+                        enabled = canSave && !isSubmitted,
                         modifier = Modifier.testTag("save_tx_button")
                     ) {
                         Text("Save")

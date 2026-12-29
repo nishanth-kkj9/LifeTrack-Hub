@@ -6,6 +6,7 @@ import android.content.Intent
 import com.aistudio.lifetrackhub.LifeTrackApplication
 import com.aistudio.lifetrackhub.data.AuthMode
 import com.aistudio.lifetrackhub.data.sync.LifeTrackSyncWorker
+import com.aistudio.lifetrackhub.domain.TaskRecurrenceEngine
 import com.aistudio.lifetrackhub.widget.TodayTasksWidgetProvider
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -38,29 +39,17 @@ class ReminderActionReceiver : BroadcastReceiver() {
                         val uid = AuthMode.activeUserId(Firebase.auth.currentUser?.uid) ?: return@launch
                         val isGuest = AuthMode.isGuest(uid)
                         val existing = app.localDataSource.loadUserData(uid) ?: return@launch
+                        val target = existing.tasks.firstOrNull { it.id == taskId && it.active && !it.completed }
+                            ?: return@launch
                         val now = System.currentTimeMillis()
-                        var changed = false
-                        val updatedTasks = existing.tasks.map { task ->
-                            if (task.id == taskId && task.active && !task.completed) {
-                                changed = true
-                                task.copy(
-                                    completed = true,
-                                    status = "done",
-                                    completedAt = now,
-                                    updatedAt = now
-                                )
-                            } else {
-                                task
-                            }
+                        val result = TaskRecurrenceEngine.completeTask(existing.tasks, target, now)
+                        val updated = existing.copy(tasks = result.tasks, lastUpdated = now)
+                        app.localDataSource.saveUserData(uid, updated, pendingUpload = !isGuest)
+                        app.notifyExternalLocalChange(uid)
+                        if (!isGuest) {
+                            LifeTrackSyncWorker.enqueueImmediateSync(context.applicationContext)
                         }
-                        if (changed) {
-                            val updated = existing.copy(tasks = updatedTasks, lastUpdated = now)
-                            app.localDataSource.saveUserData(uid, updated, pendingUpload = !isGuest)
-                            if (!isGuest) {
-                                LifeTrackSyncWorker.enqueueImmediateSync(context.applicationContext)
-                            }
-                            TodayTasksWidgetProvider.refreshAll(context.applicationContext)
-                        }
+                        TodayTasksWidgetProvider.refreshAll(context.applicationContext)
                     } finally {
                         pendingResult.finish()
                     }
