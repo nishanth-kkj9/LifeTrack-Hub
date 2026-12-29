@@ -221,7 +221,6 @@ fun FullScreenSearch(
                                 .fillMaxWidth()
                                 .clickable {
                                     onOpenTask(task)
-                                    onDismiss()
                                 }
                         )
                         HorizontalDivider(
@@ -262,7 +261,6 @@ fun FullScreenSearch(
                                 .fillMaxWidth()
                                 .clickable {
                                     onOpenHabit(habit)
-                                    onDismiss()
                                 }
                         )
                         HorizontalDivider(
@@ -305,7 +303,6 @@ fun FullScreenSearch(
                                 .fillMaxWidth()
                                 .clickable {
                                     onOpenNote(note)
-                                    onDismiss()
                                 }
                         )
                         HorizontalDivider(
@@ -354,7 +351,6 @@ fun FullScreenSearch(
                                 .fillMaxWidth()
                                 .clickable {
                                     onOpenTransaction(tx)
-                                    onDismiss()
                                 }
                         )
                         HorizontalDivider(

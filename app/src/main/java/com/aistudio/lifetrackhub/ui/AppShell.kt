@@ -4,8 +4,21 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import com.aistudio.lifetrackhub.AppIntents
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -98,6 +111,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -515,17 +529,6 @@ private fun AppShell(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
-        val showBackButton = inSecondary && (
-            !useRail || navController.previousBackStackEntry?.destination?.hasRoute<MoreRoute>() == true
-        )
-
-        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-        var showTopBarMenu by remember { mutableStateOf(false) }
-
-        LaunchedEffect(currentDestItem.id) {
-            scrollBehavior.state.heightOffset = 0f
-        }
-
         Row(modifier = Modifier.fillMaxSize()) {
             if (useRail && !isFullScreenRoute) {
                 NavigationRail(modifier = Modifier.testTag("navigation_rail")) {
@@ -547,12 +550,16 @@ private fun AppShell(
                 }
             }
 
-            val isTasks = currentDestItem.id == "tasks"
-            val isFinances = currentDestItem.id == "finances"
             val showSyncItem = user != null || syncState !is SyncState.Synced
-            val showOverflowMenu = isTasks || isFinances || showSyncItem
             val completedTaskCount = currentData?.tasks?.count { it.active && it.completed } ?: 0
-            val topBarActions: @Composable RowScope.() -> Unit = {
+
+            @Composable
+            fun DestinationActions(destId: String) {
+                var showMenu by remember { mutableStateOf(false) }
+                val isTasksDest = destId == "tasks"
+                val isFinancesDest = destId == "finances"
+                val showOverflowMenu = isTasksDest || isFinancesDest || showSyncItem
+
                 IconButton(
                     onClick = { navController.navigate(SearchRoute) { launchSingleTop = true } },
                     modifier = Modifier.testTag("search_button")
@@ -562,7 +569,7 @@ private fun AppShell(
                 if (showOverflowMenu) {
                     Box {
                         IconButton(
-                            onClick = { showTopBarMenu = true },
+                            onClick = { showMenu = true },
                             modifier = Modifier.testTag("top_bar_overflow_button")
                         ) {
                             Icon(
@@ -571,10 +578,10 @@ private fun AppShell(
                             )
                         }
                         DropdownMenu(
-                            expanded = showTopBarMenu,
-                            onDismissRequest = { showTopBarMenu = false }
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
                         ) {
-                            if (isTasks) {
+                            if (isTasksDest) {
                                 listOf(
                                     "list" to "List",
                                     "kanban" to "Board",
@@ -594,7 +601,7 @@ private fun AppShell(
                                             }
                                         },
                                         onClick = {
-                                            showTopBarMenu = false
+                                            showMenu = false
                                             viewModel.setTasksViewMode(id)
                                         },
                                         modifier = Modifier.testTag("tasks_view_$id")
@@ -610,7 +617,7 @@ private fun AppShell(
                                         )
                                     },
                                     onClick = {
-                                        showTopBarMenu = false
+                                        showMenu = false
                                         showTaskTemplates = true
                                     },
                                     modifier = Modifier.testTag("tasks_menu_templates")
@@ -624,7 +631,7 @@ private fun AppShell(
                                         )
                                     },
                                     onClick = {
-                                        showTopBarMenu = false
+                                        showMenu = false
                                         focusTaskId = null
                                         showFocusDialog = true
                                     },
@@ -640,7 +647,7 @@ private fun AppShell(
                                             )
                                         },
                                         onClick = {
-                                            showTopBarMenu = false
+                                            showMenu = false
                                             viewModel.clearCompletedTasks()
                                         },
                                         modifier = Modifier.testTag("tasks_menu_clear_done")
@@ -649,7 +656,7 @@ private fun AppShell(
                                 if (showSyncItem) {
                                     HorizontalDivider()
                                 }
-                            } else if (isFinances) {
+                            } else if (isFinancesDest) {
                                 DropdownMenuItem(
                                     text = { Text("Charts") },
                                     leadingIcon = {
@@ -659,7 +666,7 @@ private fun AppShell(
                                         )
                                     },
                                     onClick = {
-                                        showTopBarMenu = false
+                                        showMenu = false
                                         showMoneyChartsSheet = true
                                     },
                                     modifier = Modifier.testTag("money_menu_charts")
@@ -695,7 +702,7 @@ private fun AppShell(
                                         )
                                     },
                                     onClick = {
-                                        showTopBarMenu = false
+                                        showMenu = false
                                         viewModel.forceSync()
                                     },
                                     modifier = Modifier.testTag("sync_status_button")
@@ -705,55 +712,36 @@ private fun AppShell(
                     }
                 }
             }
-            val hideTopBar = isFullScreenRoute || (currentDestItem.id == "today" && currentData != null)
+
+            fun showBackForSecondary(): Boolean =
+                !useRail || navController.previousBackStackEntry?.destination?.hasRoute<MoreRoute>() == true
+
+            val onTopBarBack: () -> Unit = {
+                val entry = navController.currentBackStackEntry
+                if (entry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) {
+                    if (!navController.popBackStack()) {
+                        navigateSingleTop(if (useRail) HomeRoute else MoreRoute)
+                    }
+                }
+            }
+
+            val slideEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+                slideInHorizontally(tween(300)) { it / 4 } + fadeIn(tween(300))
+            }
+            val slidePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+                slideOutHorizontally(tween(300)) { it / 4 } + fadeOut(tween(200))
+            }
 
             Scaffold(
-                modifier = Modifier
-                    .weight(1f)
-                    .then(if (hideTopBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)),
+                modifier = Modifier.weight(1f),
                 contentWindowInsets = if (isFullScreenRoute) WindowInsets(0) else WindowInsets.navigationBars,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                topBar = {
-                    if (!hideTopBar) {
-                        MediumTopAppBar(
-                            title = {
-                                Text(
-                                    text = currentDestItem.label,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            navigationIcon = {
-                                if (showBackButton) {
-                                    IconButton(
-                                        onClick = {
-                                            val entry = navController.currentBackStackEntry
-                                            if (entry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) {
-                                                if (!navController.popBackStack()) {
-                                                    navigateSingleTop(if (useRail) HomeRoute else MoreRoute)
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("top_bar_back_button")
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Rounded.ArrowBack,
-                                            contentDescription = "Back"
-                                        )
-                                    }
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                            ),
-                            scrollBehavior = scrollBehavior,
-                            actions = topBarActions
-                        )
-                    }
-                },
                 bottomBar = {
-                    if (!useRail && !isFullScreenRoute) {
+                    AnimatedVisibility(
+                        visible = !useRail && !isFullScreenRoute,
+                        enter = slideInVertically(tween(220)) { it } + fadeIn(tween(220)),
+                        exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))
+                    ) {
                         NavigationBar(modifier = Modifier.testTag("bottom_nav_bar")) {
                             BOTTOM_BAR_DESTS.forEach { dest ->
                                 val isMoreTab = dest.route == MoreRoute
@@ -865,49 +853,64 @@ private fun AppShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
-                    contentAlignment = Alignment.TopCenter
+                        .padding(innerPadding)
                 ) {
-                    Box(
-                        modifier = if (isFullScreenRoute) {
-                            Modifier.fillMaxSize()
-                        } else {
-                            Modifier.widthIn(max = 840.dp).fillMaxSize()
+                    when (val state = uiState) {
+                        UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            LoadingStateView()
                         }
-                    ) {
-                        when (val state = uiState) {
-                            UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                LoadingStateView()
-                            }
-                            is UiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                ErrorStateView(
-                                    title = "Sync error",
-                                    message = state.message,
-                                    retryLabel = "Retry",
-                                    onRetry = { viewModel.forceSync() }
-                                )
-                            }
-                            is UiState.Success -> {
-                                val data = state.data
-                                NavHost(
-                                    navController = navController,
-                                    startDestination = HomeRoute
-                                ) {
-                                    composable<HomeRoute> {
-                                        TodayScreen(
-                                            data = data,
-                                            userName = user?.displayName,
-                                            use24Hour = preferences.use24HourTime,
-                                            trailingActions = topBarActions,
-                                            onToggleTask = ::toggleTaskWithHaptic,
-                                            onToggleStar = viewModel::toggleTaskStar,
-                                            onOpenTask = { detailTaskId = it.id },
-                                            onToggleHabit = { habitId -> toggleHabitWithHaptic(habitId) },
-                                            onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) },
-                                            onLoadSample = viewModel::loadSampleData
-                                        )
+                        is UiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            ErrorStateView(
+                                title = "Sync error",
+                                message = state.message,
+                                retryLabel = "Retry",
+                                onRetry = { viewModel.forceSync() }
+                            )
+                        }
+                        is UiState.Success -> {
+                            val data = state.data
+                            NavHost(
+                                navController = navController,
+                                startDestination = HomeRoute,
+                                enterTransition = {
+                                    fadeIn(tween(210, delayMillis = 90)) +
+                                        scaleIn(tween(210, delayMillis = 90), initialScale = 0.96f)
+                                },
+                                exitTransition = { fadeOut(tween(90)) },
+                                popEnterTransition = {
+                                    fadeIn(tween(210, delayMillis = 90)) +
+                                        scaleIn(tween(210, delayMillis = 90), initialScale = 0.96f)
+                                },
+                                popExitTransition = { fadeOut(tween(90)) }
+                            ) {
+                                composable<HomeRoute> {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.TopCenter
+                                    ) {
+                                        Box(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                                            TodayScreen(
+                                                data = data,
+                                                userName = user?.displayName,
+                                                use24Hour = preferences.use24HourTime,
+                                                trailingActions = { DestinationActions("today") },
+                                                onToggleTask = ::toggleTaskWithHaptic,
+                                                onToggleStar = viewModel::toggleTaskStar,
+                                                onOpenTask = { detailTaskId = it.id },
+                                                onToggleHabit = { habitId -> toggleHabitWithHaptic(habitId) },
+                                                onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) },
+                                                onLoadSample = viewModel::loadSampleData
+                                            )
+                                        }
                                     }
-                                    composable<TasksRoute> {
+                                }
+                                composable<TasksRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "Tasks",
+                                        showBackButton = false,
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("tasks") }
+                                    ) {
                                         TasksScreen(
                                             tasks = data.tasks,
                                             viewMode = preferences.tasksViewMode,
@@ -930,7 +933,14 @@ private fun AppShell(
                                             onApplyTemplate = viewModel::applyTaskTemplate
                                         )
                                     }
-                                    composable<CalendarRoute> {
+                                }
+                                composable<CalendarRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "Calendar",
+                                        showBackButton = false,
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("calendar") }
+                                    ) {
                                         CalendarScreen(
                                             data = data,
                                             weekStartsOnMonday = preferences.weekStartsOnMonday,
@@ -939,7 +949,14 @@ private fun AppShell(
                                             onNavigate = { routeId -> navigateFromContent(routeIdFromString(routeId), useRail) }
                                         )
                                     }
-                                    composable<FinancesRoute> {
+                                }
+                                composable<FinancesRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "Money",
+                                        showBackButton = false,
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("finances") }
+                                    ) {
                                         FinancesScreen(
                                             transactions = data.transactions,
                                             recurringTransactions = data.recurringTransactions,
@@ -960,13 +977,27 @@ private fun AppShell(
                                             onUpdateBudget = viewModel::updateBudget
                                         )
                                     }
-                                    composable<MoreRoute> {
+                                }
+                                composable<MoreRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "More",
+                                        showBackButton = false,
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("more") }
+                                    ) {
                                         MoreScreen(
                                             items = SECONDARY_DESTS,
                                             onOpen = { navigateFromMore(it.route) }
                                         )
                                     }
-                                    composable<HabitsRoute> {
+                                }
+                                composable<HabitsRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "Habits",
+                                        showBackButton = showBackForSecondary(),
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("habits") }
+                                    ) {
                                         HabitsScreen(
                                             habits = data.habits,
                                             onAddHabitClick = {
@@ -980,7 +1011,14 @@ private fun AppShell(
                                             onDeleteHabit = viewModel::deleteHabit
                                         )
                                     }
-                                    composable<NotesRoute> {
+                                }
+                                composable<NotesRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "Notes",
+                                        showBackButton = showBackForSecondary(),
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("notes") }
+                                    ) {
                                         NotesScreen(
                                             notes = data.notes,
                                             onAddNoteClick = {
@@ -995,7 +1033,14 @@ private fun AppShell(
                                             onDeleteNote = viewModel::deleteNote
                                         )
                                     }
-                                    composable<InsightsRoute> {
+                                }
+                                composable<InsightsRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "Insights",
+                                        showBackButton = showBackForSecondary(),
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("insights") }
+                                    ) {
                                         InsightsScreen(
                                             data = data,
                                             pomodoroSessions = pomodoroSessions,
@@ -1004,7 +1049,14 @@ private fun AppShell(
                                             }
                                         )
                                     }
-                                    composable<SettingsRoute> {
+                                }
+                                composable<SettingsRoute> {
+                                    DestinationTopBarFrame(
+                                        title = "Settings",
+                                        showBackButton = showBackForSecondary(),
+                                        onBack = onTopBarBack,
+                                        actions = { DestinationActions("settings") }
+                                    ) {
                                         SettingsScreen(
                                             userEmail = user?.email,
                                             userName = user?.displayName,
@@ -1026,162 +1078,183 @@ private fun AppShell(
                                             onDeleteCloudAccount = viewModel::deleteCloudAccountData
                                         )
                                     }
-                                    composable<TaskFormRoute> { entry ->
-                                        val route = entry.toRoute<TaskFormRoute>()
-                                        val existing = route.taskId?.let { id ->
-                                            data.tasks.firstOrNull { it.id == id && it.active }
-                                        }
-                                        TaskFormScreen(
-                                            initial = existing,
-                                            prefill = if (existing == null) taskPrefill else null,
-                                            use24Hour = preferences.use24HourTime,
-                                            onDismiss = {
-                                                taskPrefill = null
-                                                safePopBackStack()
-                                            },
-                                            onSave = { t ->
-                                                lightHaptic()
-                                                val isNew = existing == null
-                                                if (isNew) viewModel.addTask(t) else viewModel.updateTask(t)
-                                                if (isNew) maybeRequestNotificationPermissionForTask(t.dueDate)
-                                                taskPrefill = null
-                                                safePopBackStack()
-                                            }
-                                        )
+                                }
+                                composable<TaskFormRoute>(
+                                    enterTransition = slideEnter,
+                                    popExitTransition = slidePopExit
+                                ) { entry ->
+                                    val route = entry.toRoute<TaskFormRoute>()
+                                    val existing = route.taskId?.let { id ->
+                                        data.tasks.firstOrNull { it.id == id && it.active }
                                     }
-                                    composable<TransactionFormRoute> { entry ->
-                                        val route = entry.toRoute<TransactionFormRoute>()
-                                        val existing = route.txId?.let { id ->
-                                            data.transactions.firstOrNull { it.id == id && it.active }
+                                    TaskFormScreen(
+                                        initial = existing,
+                                        prefill = if (existing == null) taskPrefill else null,
+                                        use24Hour = preferences.use24HourTime,
+                                        onDismiss = {
+                                            taskPrefill = null
+                                            safePopBackStack()
+                                        },
+                                        onSave = { t ->
+                                            lightHaptic()
+                                            val isNew = existing == null
+                                            if (isNew) viewModel.addTask(t) else viewModel.updateTask(t)
+                                            if (isNew) maybeRequestNotificationPermissionForTask(t.dueDate)
+                                            taskPrefill = null
+                                            safePopBackStack()
                                         }
-                                        TransactionFormScreen(
-                                            initial = existing,
-                                            prefill = if (existing == null) txPrefill else null,
-                                            defaultPaymentMethod = preferences.lastPaymentMethod,
-                                            onDismiss = {
-                                                txPrefill = null
-                                                safePopBackStack()
-                                            },
-                                            onSave = { tx ->
-                                                lightHaptic()
-                                                if (existing == null) viewModel.addTransaction(tx) else viewModel.updateTransaction(tx)
-                                                txPrefill = null
-                                                safePopBackStack()
-                                            }
-                                        )
+                                    )
+                                }
+                                composable<TransactionFormRoute>(
+                                    enterTransition = slideEnter,
+                                    popExitTransition = slidePopExit
+                                ) { entry ->
+                                    val route = entry.toRoute<TransactionFormRoute>()
+                                    val existing = route.txId?.let { id ->
+                                        data.transactions.firstOrNull { it.id == id && it.active }
                                     }
-                                    composable<HabitDetailRoute> { entry ->
-                                        val route = entry.toRoute<HabitDetailRoute>()
-                                        val habit = data.habits.firstOrNull { it.id == route.habitId && it.active }
-                                        if (habit != null) {
-                                            HabitDetailScreen(
-                                                habit = habit,
-                                                onDismiss = { safePopBackStack() },
-                                                onEdit = {
-                                                    navController.navigate(HabitFormRoute(habit.id)) { launchSingleTop = true }
-                                                },
-                                                onToggleDate = { d -> toggleHabitWithHaptic(habit.id, d) },
-                                                onSaveNote = { d, note ->
-                                                    lightHaptic()
-                                                    viewModel.saveHabitNote(habit.id, d, note)
-                                                },
-                                                onAddVacation = { s, e, r ->
-                                                    lightHaptic()
-                                                    viewModel.addHabitVacation(habit.id, s, e, r)
-                                                },
-                                                onDelete = {
-                                                    viewModel.deleteHabit(habit.id)
-                                                    safePopBackStack()
-                                                }
-                                            )
-                                        } else {
-                                            LaunchedEffect(route.habitId) {
-                                                safePopBackStack()
-                                            }
+                                    TransactionFormScreen(
+                                        initial = existing,
+                                        prefill = if (existing == null) txPrefill else null,
+                                        defaultPaymentMethod = preferences.lastPaymentMethod,
+                                        onDismiss = {
+                                            txPrefill = null
+                                            safePopBackStack()
+                                        },
+                                        onSave = { tx ->
+                                            lightHaptic()
+                                            if (existing == null) viewModel.addTransaction(tx) else viewModel.updateTransaction(tx)
+                                            txPrefill = null
+                                            safePopBackStack()
                                         }
-                                    }
-                                    composable<HabitFormRoute> { entry ->
-                                        val route = entry.toRoute<HabitFormRoute>()
-                                        val existing = route.habitId?.let { id ->
-                                            data.habits.firstOrNull { it.id == id && it.active }
-                                        }
-                                        HabitFormScreen(
-                                            initial = existing,
-                                            prefill = if (existing == null) habitPrefill else null,
-                                            onDismiss = {
-                                                habitPrefill = null
-                                                safePopBackStack()
-                                            },
-                                            onSave = { h ->
-                                                lightHaptic()
-                                                if (existing == null) viewModel.addHabit(h) else viewModel.updateHabit(h)
-                                                habitPrefill = null
-                                                safePopBackStack()
-                                            }
-                                        )
-                                    }
-                                    composable<NoteEditorRoute> { entry ->
-                                        val route = entry.toRoute<NoteEditorRoute>()
-                                        val existing = route.noteId?.let { id ->
-                                            data.notes.firstOrNull { it.id == id && it.active }
-                                        }
-                                        val noteCats = remember(data.notes) {
-                                            SampleData.noteCategoriesFor(data.notes.filter { it.active }).map { it.id }
-                                        }
-                                        NoteEditorScreen(
-                                            initial = existing,
-                                            prefill = if (existing == null) notePrefill else null,
-                                            existingCategories = noteCats,
-                                            onDismiss = {
-                                                notePrefill = null
-                                                safePopBackStack()
-                                            },
-                                            onSave = { n ->
-                                                lightHaptic()
-                                                if (existing == null) viewModel.addNote(n) else viewModel.updateNote(n)
-                                                notePrefill = null
-                                                safePopBackStack()
-                                            },
-                                            onTogglePin = viewModel::toggleNotePin,
-                                            onToggleArchive = viewModel::toggleNoteArchive,
-                                            onDelete = viewModel::deleteNote
-                                        )
-                                    }
-                                    composable<DailyCheckinRoute> { entry ->
-                                        val route = entry.toRoute<DailyCheckinRoute>()
-                                        var selectedDate by rememberSaveable(route.date) { mutableStateOf(route.date) }
-                                        DailyCheckinScreen(
-                                            initial = data.dailyMetrics.firstOrNull { it.active && it.date == selectedDate },
-                                            date = selectedDate,
-                                            onDateSelected = { picked -> selectedDate = picked },
+                                    )
+                                }
+                                composable<HabitDetailRoute>(
+                                    enterTransition = slideEnter,
+                                    popExitTransition = slidePopExit
+                                ) { entry ->
+                                    val route = entry.toRoute<HabitDetailRoute>()
+                                    val habit = data.habits.firstOrNull { it.id == route.habitId && it.active }
+                                    if (habit != null) {
+                                        HabitDetailScreen(
+                                            habit = habit,
                                             onDismiss = { safePopBackStack() },
-                                            onSave = { metric ->
+                                            onEdit = {
+                                                navController.navigate(HabitFormRoute(habit.id)) { launchSingleTop = true }
+                                            },
+                                            onToggleDate = { d -> toggleHabitWithHaptic(habit.id, d) },
+                                            onSaveNote = { d, note ->
                                                 lightHaptic()
-                                                viewModel.upsertDailyMetric(metric)
-                                            }
-                                        )
-                                    }
-                                    composable<SearchRoute> {
-                                        FullScreenSearch(
-                                            data = data,
-                                            onDismiss = { safePopBackStack() },
-                                            onOpenTask = { task ->
+                                                viewModel.saveHabitNote(habit.id, d, note)
+                                            },
+                                            onAddVacation = { s, e, r ->
+                                                lightHaptic()
+                                                viewModel.addHabitVacation(habit.id, s, e, r)
+                                            },
+                                            onDelete = {
+                                                viewModel.deleteHabit(habit.id)
                                                 safePopBackStack()
-                                                detailTaskId = task.id
-                                            },
-                                            onOpenHabit = { habit ->
-                                                navController.navigate(HabitDetailRoute(habit.id)) { launchSingleTop = true }
-                                            },
-                                            onOpenNote = { note ->
-                                                notePrefill = null
-                                                navController.navigate(NoteEditorRoute(note.id)) { launchSingleTop = true }
-                                            },
-                                            onOpenTransaction = { tx ->
-                                                txPrefill = null
-                                                navController.navigate(TransactionFormRoute(tx.id)) { launchSingleTop = true }
                                             }
                                         )
+                                    } else {
+                                        LaunchedEffect(route.habitId) {
+                                            safePopBackStack()
+                                        }
                                     }
+                                }
+                                composable<HabitFormRoute>(
+                                    enterTransition = slideEnter,
+                                    popExitTransition = slidePopExit
+                                ) { entry ->
+                                    val route = entry.toRoute<HabitFormRoute>()
+                                    val existing = route.habitId?.let { id ->
+                                        data.habits.firstOrNull { it.id == id && it.active }
+                                    }
+                                    HabitFormScreen(
+                                        initial = existing,
+                                        prefill = if (existing == null) habitPrefill else null,
+                                        onDismiss = {
+                                            habitPrefill = null
+                                            safePopBackStack()
+                                        },
+                                        onSave = { h ->
+                                            lightHaptic()
+                                            if (existing == null) viewModel.addHabit(h) else viewModel.updateHabit(h)
+                                            habitPrefill = null
+                                            safePopBackStack()
+                                        }
+                                    )
+                                }
+                                composable<NoteEditorRoute>(
+                                    enterTransition = slideEnter,
+                                    popExitTransition = slidePopExit
+                                ) { entry ->
+                                    val route = entry.toRoute<NoteEditorRoute>()
+                                    val existing = route.noteId?.let { id ->
+                                        data.notes.firstOrNull { it.id == id && it.active }
+                                    }
+                                    val noteCats = remember(data.notes) {
+                                        SampleData.noteCategoriesFor(data.notes.filter { it.active }).map { it.id }
+                                    }
+                                    NoteEditorScreen(
+                                        initial = existing,
+                                        prefill = if (existing == null) notePrefill else null,
+                                        existingCategories = noteCats,
+                                        onDismiss = {
+                                            notePrefill = null
+                                            safePopBackStack()
+                                        },
+                                        onSave = { n ->
+                                            lightHaptic()
+                                            if (existing == null) viewModel.addNote(n) else viewModel.updateNote(n)
+                                            notePrefill = null
+                                            safePopBackStack()
+                                        },
+                                        onTogglePin = viewModel::toggleNotePin,
+                                        onToggleArchive = viewModel::toggleNoteArchive,
+                                        onDelete = viewModel::deleteNote
+                                    )
+                                }
+                                composable<DailyCheckinRoute>(
+                                    enterTransition = slideEnter,
+                                    popExitTransition = slidePopExit
+                                ) { entry ->
+                                    val route = entry.toRoute<DailyCheckinRoute>()
+                                    var selectedDate by rememberSaveable(route.date) { mutableStateOf(route.date) }
+                                    DailyCheckinScreen(
+                                        initial = data.dailyMetrics.firstOrNull { it.active && it.date == selectedDate },
+                                        date = selectedDate,
+                                        onDateSelected = { picked -> selectedDate = picked },
+                                        onDismiss = { safePopBackStack() },
+                                        onSave = { metric ->
+                                            lightHaptic()
+                                            viewModel.upsertDailyMetric(metric)
+                                        }
+                                    )
+                                }
+                                composable<SearchRoute>(
+                                    enterTransition = slideEnter,
+                                    popExitTransition = slidePopExit
+                                ) {
+                                    FullScreenSearch(
+                                        data = data,
+                                        onDismiss = { safePopBackStack() },
+                                        onOpenTask = { task ->
+                                            safePopBackStack()
+                                            detailTaskId = task.id
+                                        },
+                                        onOpenHabit = { habit ->
+                                            navController.navigate(HabitDetailRoute(habit.id)) { launchSingleTop = true }
+                                        },
+                                        onOpenNote = { note ->
+                                            notePrefill = null
+                                            navController.navigate(NoteEditorRoute(note.id)) { launchSingleTop = true }
+                                        },
+                                        onOpenTransaction = { tx ->
+                                            txPrefill = null
+                                            navController.navigate(TransactionFormRoute(tx.id)) { launchSingleTop = true }
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -1189,6 +1262,62 @@ private fun AppShell(
                 }
             }
         }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DestinationTopBarFrame(
+    title: String,
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable () -> Unit
+) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+    ) {
+        MediumTopAppBar(
+            title = {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            navigationIcon = {
+                if (showBackButton) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("top_bar_back_button")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+            ),
+            scrollBehavior = scrollBehavior,
+            actions = actions
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                content()
+            }
         }
     }
 }
